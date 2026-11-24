@@ -1,0 +1,110 @@
+﻿[
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\.gitignore",
+        "sha256":  "B9AD43951841343F0A0AC8FB441E59A24ACEC89F948299F36E43F14B3417440F"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\.prettierrc",
+        "sha256":  "44E2BE251EB7AD472303BC12F89096A1B834C50EDAEE14C29A41CD5577728F78"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\assets\\extension-icon.png",
+        "sha256":  "1F102CC64E7AAE697767BA91E98EF2B0679E1A6A14C81ECC0E82B49EE2091501"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\assets\\fl-studio.png",
+        "sha256":  "CE4164FC03D4C24391746EC0CEEFDFA46CE1A5F337F922D1F06D02A6DD7B28AA"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\docs\\progress-2026-10-16.md",
+        "sha256":  "64C52A6B87D3EE7EB4DA167AE32BAC4761B313DAE6D7FC4C224577C7103166E0"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\eslint.config.js",
+        "sha256":  "BE2989FE08A37B6E3B848F07B42EE15D92F3B8B812355BC0A28B2F0765884A99"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\package.json",
+        "sha256":  "21087791D0EC3BBEE54870AA5CFF95A874236234156981633BAECF697BE55F4C"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\package-lock.json",
+        "sha256":  "4416702F2AF605C6304730C1CDA7F9B10FB6A4A115CB8330FE9D80F5905DB278"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\raycast-env.d.ts",
+        "sha256":  "48D0A5860C4AEC68143D3999E186058D744DC8D871E7DFAE849C1EAB90881E57"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\backup.ts",
+        "sha256":  "081E443F781D708A648DA117326F321859ED1D302E87D1C45D8772878B38CD04"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\backup-collaborators.ts",
+        "sha256":  "C1B937AD68116A9AB36D0919C0C63BDE2F4CDF859C7F391510AEF34AEA099650"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\browse-audio.tsx",
+        "sha256":  "9A3A090F5C6F9BB44BF5E839E2D99221355F881B46300BA3D00F6638F873E66F"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\components\\collaborator-form.tsx",
+        "sha256":  "D113F9E7B1380D05A6600C4E404AD87076C725E3D5D784A16F22D4247E309B95"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\components\\location-form.tsx",
+        "sha256":  "AC990CBFF3A27F5E66F9358BC22CE7159FB03C07E15941E85E80072BF5201C0D"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\hooks\\use-collaborators.ts",
+        "sha256":  "3A26A806869A6C12D150B1FE39252112A41004A121E49BBE2DEA87CD36178A93"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\hooks\\use-locations.ts",
+        "sha256":  "9C36E1F05923B453845AD894366C96FE75BC4F431CE2465F71164CDDCDFAC58F"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\manage-collaborators.tsx",
+        "sha256":  "2FC3482311DA6BD33C1D337E7BDD109DF0F3A1B6B9316005E1A587F9A4600294"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\manage-locations.tsx",
+        "sha256":  "858399149763D51ECC9DCA251F4512C834F212283F8E33F30EDD52DEA1F21068"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\models\\collaborator.ts",
+        "sha256":  "D90E53F2C3F58E675F5496FC1EB0257C3EE74FB249DD98AAAC108306C08DFD1F"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\models\\location.ts",
+        "sha256":  "06ACD2582E9A34D4F2EDC0B6B874F581483E535CBC74520818DF956BEEE991EE"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\repositories\\collaborator-records.ts",
+        "sha256":  "01D39D85C47ABB5A0D31A4FA11A55407F23817CE068662657B25A94D77C29468"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\repositories\\collaborators.ts",
+        "sha256":  "4559186A49F54A28932A8692F03575FA871D4EFE910FEC5CD0480E33A494B75C"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\repositories\\locations.ts",
+        "sha256":  "F9B1FE634AEFE279DC53B38BC987225633570CFAA546D20502C70C277FB4ED2E"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\search-projects.tsx",
+        "sha256":  "FF16C66567287EAD76707272EC44C7080596BA66CDEE6ECBED9D4FFE37AF3030"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\src\\utils.ts",
+        "sha256":  "20CAFB60BC85A70FB47D42B65A463871D2CB4D3C325C5F026E46F0BFF1915055"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\tests\\collaborators.test.mjs",
+        "sha256":  "796A138C9BC588FE98C3001649F7496857B4432DE17C10B9B005246CE3A4A9F9"
+    },
+    {
+        "path":  "C:\\Users\\keshflp\\Developer\\raycast\\extensions\\fl-studio\\tsconfig.json",
+        "sha256":  "DA5B71F67680F2411AE4C4BE45FEDCABF45057283AEE1111984F1C95A9B629B4"
+    }
+]

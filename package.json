@@ -1,0 +1,93 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "fl-studio",
+  "type": "module",
+  "title": "FL Studio",
+  "description": "Quickly open and manage your projects and audio files",
+  "icon": "fl-studio.png",
+  "author": "keshflp",
+  "platforms": [
+    "Windows",
+    "macOS"
+  ],
+  "categories": [
+    "Applications",
+    "Productivity"
+  ],
+  "license": "MIT",
+  "preferences": [
+    {
+      "name": "projectsFolder",
+      "title": "FL Studio Projects Folder",
+      "description": "Choose the folder where you save FL Studio projects.",
+      "type": "directory",
+      "required": true
+    }
+  ],
+  "commands": [
+    {
+      "name": "open-latest-project",
+      "title": "Open Latest Project",
+      "subtitle": "FL Studio",
+      "description": "Open the last modified FLP",
+      "mode": "no-view"
+    },
+    {
+      "name": "search-projects",
+      "title": "Search Projects",
+      "subtitle": "FL Studio",
+      "description": "Filter and open projects",
+      "mode": "view"
+    },
+    {
+      "name": "browse-audio",
+      "title": "Browse Audio",
+      "subtitle": "FL Studio",
+      "description": "Search and preview audio files",
+      "mode": "view"
+    },
+    {
+      "name": "manage-collaborators",
+      "title": "Manage Collaborators",
+      "subtitle": "FL Studio",
+      "description": "Organize emails to zip and tag projects",
+      "mode": "view"
+    },
+    {
+      "name": "backup-collaborators",
+      "title": "Back Up Collaborators",
+      "subtitle": "FL Studio",
+      "description": "Export collaborator records to a local JSON backup",
+      "mode": "no-view"
+    },
+    {
+      "name": "manage-locations",
+      "title": "Manage Locations",
+      "subtitle": "FL Studio",
+      "description": "Add folders to find projects and audio files",
+      "mode": "view"
+    }
+  ],
+  "tools": [],
+  "dependencies": {
+    "@raycast/api": "^2.4.1",
+    "@raycast/utils": "^2.3.1"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "22.19.17",
+    "@types/react": "19.0.10",
+    "eslint": "^10.5.0",
+    "prettier": "^3.8.5",
+    "typescript": "^6.0.3"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "test": "node --test tests/*.test.mjs",
+    "prepublishOnly": "echo \"\\n\\nIt seems like you are trying to publish the Raycast extension to npm.\\n\\nIf you did intend to publish it to npm, remove the \\`prepublishOnly\\` script and rerun \\`npm publish\\` again.\\nIf you wanted to publish it to the Raycast Store instead, use \\`npm run publish\\` instead.\\n\\n\" && exit 1",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}

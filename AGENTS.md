@@ -1,0 +1,1 @@
+Use [Useful Raycast Patterns](docs/research/raycast-patterns/useful-raycast-patterns.md) and its linked Raycast developer documentation as optional references for tasks that benefit from prior research, checking current code and user direction for newer information.
