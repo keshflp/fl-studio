@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import "./ts-resolve.mjs";
 
 const [
+  { buildPreviewCommand, canPreview, shouldKill, startPreview, stopPreview },
+  { createBackupBundle, foreignLocationCount, isForeignPath, mergeBundles, parseBackupBundle },
   {
     MACOS_ACCESS_DENIED_MESSAGE,
     accessDeniedMessage,
@@ -14,12 +21,18 @@ const [
     normalizePathForCompare,
     pathsEqual,
   },
+  { collectPackageEntries, isIgnoredPackageFile },
   { matchProjectRecords, projectRecordKey },
   { filterAndSortProjects, scoreTokenAgainstText },
+  { createZip },
 ] = await Promise.all([
+  import("../src/lib/audio-player.ts"),
+  import("../src/lib/backup-bundle.ts"),
   import("../src/lib/paths.ts"),
+  import("../src/lib/project-package.ts"),
   import("../src/lib/project-records.ts"),
   import("../src/lib/project-search.ts"),
+  import("../src/lib/zip.ts"),
 ]);
 
 test("normalizes macOS paths with NFC and case folding", () => {
@@ -171,6 +184,211 @@ for (const [method, code] of [
     } finally {
       mock.mock.restore();
       syncBuiltinESMExports();
+    }
+  });
+}
+
+test("builds the absolute afplay command with the audio path as its only argument", () => {
+  const path = "/Volumes/Projects/Café #1.wav";
+  assert.deepEqual(buildPreviewCommand(path, "darwin", 10), { file: "/usr/bin/afplay", args: [path] });
+  const winScript = buildPreviewCommand(path, "win32", 10).args.at(-1);
+  assert.match(winScript, /add_MediaFailed\(\{ \$script:failed = \$true/u);
+  assert.match(winScript, /if \(\$failed\) \{ exit 1 \}/u);
+});
+
+test("offers preview for the supported formats on each platform", () => {
+  for (const [extensions, macOS, windows] of [
+    [["wav", "aif", "aiff", "aifc", "mp3", "m4a", "aac", "flac"], true, true],
+    [["ogg", "oga", "opus", "wma"], false, true],
+    [["flp", "txt", ""], false, false],
+  ]) {
+    for (const extension of extensions) {
+      for (const spelling of [extension.toUpperCase(), `.${extension}`]) {
+        assert.equal(canPreview(spelling, "darwin"), macOS, `darwin ${spelling}`);
+        assert.equal(canPreview(spelling, "win32"), windows, `win32 ${spelling}`);
+        assert.equal(canPreview(spelling, "linux"), false, `linux ${spelling}`);
+      }
+    }
+  }
+});
+
+function fakePreviewProcess(t) {
+  const spawnGuard = t.mock.method(childProcess, "spawn", () => assert.fail("Preview must use the injected spawn"));
+  syncBuiltinESMExports();
+  t.after(() => {
+    spawnGuard.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  const child = Object.assign(new EventEmitter(), { pid: 123, unref: t.mock.fn() });
+  return { child, spawnFn: t.mock.fn(() => child) };
+}
+
+for (const [platform, code, signal] of [
+  ["darwin", 1, null],
+  ["win32", null, "SIGTERM"],
+]) {
+  test(`rejects an early ${platform} preview exit with ${signal ?? `code ${code}`}`, async (t) => {
+    const { child, spawnFn } = fakePreviewProcess(t);
+    const preview = startPreview("track.wav", undefined, { platform, spawnFn });
+    const rejection = assert.rejects(preview, { message: "This file could not be played." });
+    child.emit("spawn");
+    child.emit("exit", code, signal);
+    await rejection;
+  });
+}
+
+test("resolves a short preview immediately when its process exits cleanly", async (t) => {
+  const { child, spawnFn } = fakePreviewProcess(t);
+  const path = "/Tracks/short.wav";
+  const preview = startPreview(path, 0.1, { platform: "darwin", spawnFn, earlyExitMs: 10_000 });
+  const result = Promise.race([preview, setImmediate("still waiting")]);
+  child.emit("spawn");
+  child.emit("exit", 0, null);
+
+  const state = await result;
+  assert.equal(state.pid, child.pid);
+  assert.equal(state.path, path);
+  assert.equal(shouldKill(state, Date.now()), false);
+});
+
+test("detaches a preview still playing after the early-exit window", async (t) => {
+  const { child, spawnFn } = fakePreviewProcess(t);
+  const path = "/Tracks/long.wav";
+  const preview = startPreview(path, 30, { platform: "darwin", spawnFn, earlyExitMs: 15 });
+  child.emit("spawn");
+  const unrefsAtSpawn = child.unref.mock.callCount();
+  const exitListenersAtSpawn = child.listenerCount("exit");
+
+  // Keep the test alive while the production timer is unref'ed.
+  const [state] = await Promise.all([preview, setTimeout(30)]);
+  assert.equal(unrefsAtSpawn, 0);
+  assert.equal(exitListenersAtSpawn, 1);
+  assert.deepEqual(spawnFn.mock.calls[0].arguments.slice(0, 2), ["/usr/bin/afplay", [path]]);
+  assert.equal(state.pid, child.pid);
+  assert.equal(state.path, path);
+  assert.equal(state.expiresAt - state.startedAt, 32_000);
+  assert.equal(child.unref.mock.callCount(), 1);
+  assert.equal(child.listenerCount("exit"), 0);
+});
+
+test("stops an active macOS preview with SIGTERM and tolerates a vanished process", async (t) => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { value: "linux" });
+  t.after(() => Object.defineProperty(process, "platform", originalPlatform));
+
+  const startedAt = Date.now();
+  const state = { pid: 123, path: "/Tracks/long.wav", startedAt, expiresAt: startedAt + 10_000 };
+  const killFn = t.mock.fn(() => true);
+  const options = { platform: "darwin", killFn };
+  await stopPreview(state, options);
+  await stopPreview({ ...state, expiresAt: startedAt }, options);
+  await stopPreview({ ...state, pid: -1 }, options);
+  assert.deepEqual(killFn.mock.calls.map(({ arguments: args }) => args), [[state.pid, "SIGTERM"]]);
+
+  await stopPreview(state, {
+    platform: "darwin",
+    killFn: () => {
+      throw Object.assign(new Error("No such process"), { code: "ESRCH" });
+    },
+  });
+});
+
+async function temporaryDirectory(t) {
+  const directory = await fs.mkdtemp(join(tmpdir(), "fl-studio-round-6-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+test("identifies macOS metadata by filename", () => {
+  for (const name of [".DS_Store", "._track.flp", "Icon\r"]) assert.equal(isIgnoredPackageFile(name), true, name);
+  for (const name of ["track.flp", "render.wav", "Icon", "track._flp"])
+    assert.equal(isIgnoredPackageFile(name), false, name);
+});
+
+test("skips macOS metadata files in full packages at every depth", async (t) => {
+  const directory = await temporaryDirectory(t);
+  await fs.mkdir(join(directory, "renders"));
+  const files = ["track.flp", ".DS_Store", "._track.flp", "renders/render.wav", "renders/._render.wav"];
+  if (process.platform !== "win32") files.push("renders/Icon\r");
+  await Promise.all(files.map((name) => fs.writeFile(join(directory, name), "sample")));
+
+  const entries = await collectPackageEntries({ kind: "folder", path: directory }, "full");
+  assert.deepEqual(entries.map(({ name }) => name).sort(), ["renders/render.wav", "track.flp"]);
+});
+
+test("writes NFC ZIP names in both the local header and central directory", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const sourcePath = join(directory, "beat.flp");
+  const destination = join(directory, "beat.zip");
+  await fs.writeFile(sourcePath, "sample");
+  await createZip(destination, [{ sourcePath, name: "cafe\u0301/beat.flp" }]);
+
+  const zip = await fs.readFile(destination);
+  const end = zip.length - 22;
+  assert.equal(zip.readUInt32LE(end), 0x06054b50);
+  const central = zip.readUInt32LE(end + 16);
+  assert.equal(zip.readUInt32LE(central), 0x02014b50);
+  const local = zip.readUInt32LE(central + 42);
+  assert.equal(zip.readUInt32LE(local), 0x04034b50);
+  assert.equal(zip.toString("utf8", local + 30, local + 30 + zip.readUInt16LE(local + 26)), "café/beat.flp");
+  assert.equal(zip.toString("utf8", central + 46, central + 46 + zip.readUInt16LE(central + 28)), "café/beat.flp");
+});
+
+test("rejects canonically equivalent ZIP names as duplicates", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const sourcePath = join(directory, "beat.flp");
+  await fs.writeFile(sourcePath, "sample");
+  await assert.rejects(
+    createZip(join(directory, "beat.zip"), [
+      { sourcePath, name: "cafe\u0301/beat.flp" },
+      { sourcePath, name: "café/beat.flp" },
+    ]),
+    { message: "Duplicate ZIP entry name: café/beat.flp" },
+  );
+});
+
+test("recognizes and counts foreign location paths in both directions", () => {
+  const windows = ["C:\\Beats", "D:/Beats", "\\\\server\\share"];
+  const posix = ["/Users/demo/Beats", "/Volumes/Projects", "/mnt/projects"];
+  for (const platform of ["darwin", "linux", "win32"]) {
+    for (const path of windows) assert.equal(isForeignPath(path, platform), platform !== "win32", path);
+    for (const path of posix) assert.equal(isForeignPath(path, platform), platform === "win32", path);
+    for (const path of ["relative/Beats", "Beats"])
+      assert.equal(isForeignPath(path, platform), true, path);
+
+    const paths = [...windows, ...posix.slice(0, 2), "//server/share", "D:relative"];
+    assert.equal(isForeignPath("//server/share", platform), false);
+    assert.equal(isForeignPath("D:relative", platform), true);
+    assert.equal(foreignLocationCount(paths.map((path) => ({ path })), platform), platform === "win32" ? 3 : 4);
+    assert.equal(foreignLocationCount([], platform), 0);
+  }
+});
+
+for (const [platform, foreign, native, projectPath] of [
+  ["darwin", "C:\\Old Beats", "/Users/demo/Beats", "/Users/demo/Beats/2026/Café"],
+  ["win32", "/Volumes/Old Beats", "D:\\Beats", "D:\\Beats\\2026\\Café"],
+]) {
+  test(`preserves location IDs and reconnects tags and notes after cross-OS restore on ${platform}`, () => {
+    const location = { id: record.locationId, path: foreign, name: "Library" };
+    const projectRecord = { ...record, id: "b9ad8348-0352-4f74-80a3-3059004cb2e4", note: "Try a new bassline" };
+    const original = createBackupBundle({ locations: [location], collaborators: [], projectRecords: [projectRecord] });
+    const incoming = parseBackupBundle(JSON.stringify(original));
+    const current = createBackupBundle({ locations: [], collaborators: [], projectRecords: [] });
+
+    assert.equal(foreignLocationCount(incoming.locations, platform), 1);
+    for (const mode of ["merge", "replace"]) {
+      const { bundle, skippedLocations } = mergeBundles(current, incoming, mode, platform);
+      assert.equal(skippedLocations, 0);
+      assert.deepEqual(bundle.locations, [location]);
+      assert.deepEqual(bundle.projectRecords, [projectRecord]);
+
+      const editedLocation = { ...bundle.locations[0], path: native };
+      const project = { id: "new-scan-id", locationId: editedLocation.id, path: projectPath, name: "New scan name" };
+      const scan = { location: editedLocation, health: { status: "available" }, projects: [project] };
+      const matched = matchProjectRecords(bundle.projectRecords, [scan], { platform });
+      assert.deepEqual(matched.byProjectId.get(project.id), projectRecord);
+      assert.deepEqual(matched.relinked, []);
     }
   });
 }

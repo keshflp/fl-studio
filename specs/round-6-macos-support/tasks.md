@@ -20,13 +20,13 @@ Order matters. S0 is measurement only and comes first. Each slice keeps Windows 
 - [x] **S3 Access-denied messages** (M3)
   - `src/lib/paths.ts`, `src/components/project-package-actions.tsx`, and `src/components/share-form.tsx`. Unit tests cover `EPERM` and `EACCES` on macOS and Windows.
 
-- [ ] **S4 Audio preview adapter** (M4)
+- [x] **S4 Audio preview adapter** (M4)
   - `src/lib/audio-player.ts` (absolute `afplay`, `canPreview`, injected spawn seam, 750 ms early exit), `src/browse-audio.tsx`, tests. No real spawn in tests.
 
-- [ ] **S5 ZIP hygiene** (M5)
+- [x] **S5 ZIP hygiene** (M5)
   - `src/lib/project-package.ts`, `src/lib/zip.ts`, tests.
 
-- [ ] **S6 Cross-OS restore** (M6)
+- [x] **S6 Cross-OS restore** (M6)
   - `src/lib/backup-bundle.ts`, `src/restore-data.tsx`, `src/manage-locations.tsx`, tests for both directions.
 
 - [ ] **S7 Dataless guard (gated on S0 / MAC-12)** (M7)

@@ -1,7 +1,7 @@
 import { LocalStorage } from "@raycast/api";
 import { stat } from "node:fs/promises";
 import { parseAudioFile } from "./audio-metadata.js";
-import { startPreview, stopPreview, type PreviewState } from "./audio-player.js";
+import { shouldKill, startPreview, stopPreview, type PreviewState } from "./audio-player.js";
 
 const PREVIEW_KEY = "audio-preview:v1";
 let pending: Promise<void> = Promise.resolve();
@@ -56,6 +56,7 @@ export function playAudioPreview(path: string): Promise<void> {
     await clearPreview();
     const metadata = await parseAudioFile(path);
     const state = await startPreview(path, metadata?.durationSeconds);
+    if (!shouldKill(state, Date.now())) return;
     try {
       await LocalStorage.setItem(PREVIEW_KEY, JSON.stringify(state));
     } catch (error) {

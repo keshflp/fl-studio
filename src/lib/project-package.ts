@@ -11,6 +11,10 @@ export const PACKAGE_OPTIONS = [
 export type PackageMode = (typeof PACKAGE_OPTIONS)[number]["value"];
 const IGNORED_FOLDERS = new Set(["backup", ...GLOBAL_IGNORED_FOLDERS]);
 
+export function isIgnoredPackageFile(name: string): boolean {
+  return name === ".DS_Store" || name.startsWith("._") || name === "Icon\r";
+}
+
 export async function collectPackageEntries(project: DiscoveredProject, mode: PackageMode): Promise<ZipEntry[]> {
   if (project.kind === "file") return [{ sourcePath: project.latestFile.path, name: project.latestFile.name }];
   if (mode === "latest") {
@@ -25,7 +29,7 @@ export async function collectPackageEntries(project: DiscoveredProject, mode: Pa
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const sourcePath = join(directory, entry.name);
       const name = prefix + entry.name;
-      if (entry.isFile()) entries.push({ sourcePath, name });
+      if (entry.isFile() && !isIgnoredPackageFile(entry.name)) entries.push({ sourcePath, name });
       else if (entry.isDirectory() && !IGNORED_FOLDERS.has(entry.name.toLowerCase()))
         await walk(sourcePath, `${name}/`);
     }

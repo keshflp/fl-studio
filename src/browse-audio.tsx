@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { AudioDetail } from "./components/audio-detail.js";
 import { ShareForm } from "./components/share-form.js";
 import { useLocations } from "./hooks/use-locations.js";
+import { canPreview } from "./lib/audio-player.js";
 import { playAudioPreview, stopAudioPreview } from "./lib/audio-preview-state.js";
 import { AUDIO_SCAN_CAP, scanAllLocationsAudio } from "./lib/audio-scanner.js";
 import { filterAndSortProjects, type ProjectSortOrder } from "./lib/project-search.js";
@@ -25,7 +26,7 @@ const SORT_LABELS = { newest: "Newest", oldest: "Oldest", name: "Name A–Z" } s
 const SORT_ORDERS: ProjectSortOrder[] = ["newest", "oldest", "name"];
 const IS_WINDOWS = process.platform === "win32";
 const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
-const CAN_PREVIEW = process.platform === "win32" || process.platform === "darwin";
+const CAN_STOP_PREVIEW = IS_WINDOWS || process.platform === "darwin";
 
 async function runFileAction(action: () => Promise<void>, failure: string, success?: string) {
   try {
@@ -220,7 +221,7 @@ export default function Command() {
                     }
                     actions={
                       <ActionPanel>
-                        {CAN_PREVIEW && (
+                        {canPreview(file.extension, process.platform) && (
                           <Action
                             title="Play Preview"
                             icon={Icon.Play}
@@ -234,7 +235,7 @@ export default function Command() {
                           />
                         )}
                         <Action.Open title="Open in Default App" target={file.path} />
-                        {CAN_PREVIEW && (
+                        {CAN_STOP_PREVIEW && (
                           <Action
                             title="Stop Preview"
                             icon={Icon.Stop}

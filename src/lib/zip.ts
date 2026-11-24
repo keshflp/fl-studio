@@ -40,7 +40,7 @@ async function prepareEntries(entries: ZipEntry[]) {
   let totalSize = 0;
   const prepared = [];
   for (const { sourcePath, name } of entries) {
-    const path = name.replaceAll("\\", "/");
+    const path = name.replaceAll("\\", "/").normalize("NFC");
     const encoded = Buffer.from(path, "utf8");
     if (
       /^[a-z]:/iu.test(path) ||

@@ -15,6 +15,7 @@ import {
 import { usePromise } from "@raycast/utils";
 import { LocationForm } from "./components/location-form.js";
 import { useLocations } from "./hooks/use-locations.js";
+import { isForeignPath } from "./lib/backup-bundle.js";
 import { PRIMARY_IGNORED_FOLDERS, scanLocationSummary } from "./lib/fs-scan.js";
 import { getLocationIconLabel, resolveLocationIcon } from "./lib/location-icons.js";
 import type { PathHealth } from "./lib/paths.js";
@@ -86,18 +87,26 @@ function LocationListItem({
   updateLocation,
   removeLocation,
 }: LocationListItemProps) {
-  const { data, isLoading, error, revalidate } = usePromise(scanLocationSummary, [
-    location.path,
-    isPrimary ? PRIMARY_IGNORED_FOLDERS : undefined,
-    DEFAULT_PROJECT_SCAN_DEPTH,
-  ]);
-  const summary = isLoading || error ? undefined : data;
+  const isForeign = !isPrimary && isForeignPath(location.path, process.platform);
+  const { data, isLoading, error, revalidate } = usePromise(
+    scanLocationSummary,
+    [location.path, isPrimary ? PRIMARY_IGNORED_FOLDERS : undefined, DEFAULT_PROJECT_SCAN_DEPTH],
+    { execute: !isForeign },
+  );
+  const summary = isForeign || isLoading || error ? undefined : data;
   const health = summary?.health;
-  const unavailableReason =
-    isLoading || health?.status === "available"
+  const unavailableReason = isForeign
+    ? "Saved on another computer. Edit the path to reconnect."
+    : isLoading || health?.status === "available"
       ? undefined
       : (health?.message ?? error?.message ?? "Could not scan this folder.");
-  const status = isLoading ? "Scanning..." : health ? STATUS_LABELS[health.status] : "Inaccessible";
+  const status = isForeign
+    ? "Unavailable"
+    : isLoading
+      ? "Scanning..."
+      : health
+        ? STATUS_LABELS[health.status]
+        : "Inaccessible";
   const projectCount = isLoading ? "Scanning..." : (summary?.projectCount?.toString() ?? "Unavailable");
   const audioCount = isLoading
     ? "Scanning..."
@@ -163,7 +172,7 @@ function LocationListItem({
           />
           <Action.Open title="Open Folder" target={location.path} />
           <Action.CopyToClipboard title="Copy Path" content={location.path} />
-          <Action title="Refresh Counts" icon={Icon.ArrowClockwise} onAction={revalidate} />
+          {!isForeign && <Action title="Refresh Counts" icon={Icon.ArrowClockwise} onAction={revalidate} />}
           <Action.Push
             title="Add Location"
             icon={Icon.Plus}

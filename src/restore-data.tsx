@@ -2,7 +2,7 @@ import { Action, ActionPanel, Alert, Form, Icon, Toast, confirmAlert, showToast 
 import { usePromise } from "@raycast/utils";
 import { useRef, useState } from "react";
 import { getBackupsDirectory } from "./backup.js";
-import type { RestoreMode } from "./lib/backup-bundle.js";
+import { foreignLocationCount, type RestoreMode } from "./lib/backup-bundle.js";
 import { latestBackupPath, readBackupBundle } from "./lib/backup-io.js";
 import { restoreExtensionData } from "./repositories/extension-data.js";
 import { errorMessage, revealFileAction } from "./utils.js";
@@ -30,6 +30,11 @@ function RestoreForm({ defaultPath, defaultPathError }: { defaultPath?: string; 
     onError: () => {},
   });
   const bundle = path && !isLoading && !error && data?.path === path ? data.bundle : undefined;
+  const foreignCount = bundle ? foreignLocationCount(bundle.locations, process.platform) : 0;
+  const foreignLocationWarning =
+    foreignCount > 0
+      ? `\n\n${foreignCount} ${foreignCount === 1 ? "location was" : "locations were"} saved on another OS. After restoring, edit ${foreignCount === 1 ? "its path" : "their paths"} in Manage Locations to reconnect tags and notes.`
+      : "";
 
   async function submit() {
     if (!bundle || restoring.current) return;
@@ -99,7 +104,7 @@ function RestoreForm({ defaultPath, defaultPathError }: { defaultPath?: string; 
       {bundle && (
         <Form.Description
           title="Backup Contents"
-          text={`Locations: ${bundle.locations.length}\nCollaborators: ${bundle.collaborators.length}\nProject records: ${bundle.projectRecords.length}`}
+          text={`Locations: ${bundle.locations.length}\nCollaborators: ${bundle.collaborators.length}\nProject records: ${bundle.projectRecords.length}${foreignLocationWarning}`}
         />
       )}
       <Form.Dropdown

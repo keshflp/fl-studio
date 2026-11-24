@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import type { Collaborator } from "../models/collaborator.js";
 import type { Location } from "../models/location.js";
 import type { ProjectRecord } from "../models/project-record.js";
@@ -18,6 +19,19 @@ export type BackupBundle = ExtensionData & {
   exportedAt: string;
 };
 export type RestoreMode = "merge" | "replace";
+
+export function isForeignPath(targetPath: string, platform = process.platform): boolean {
+  // A single leading slash is drive-relative on Windows, so require a drive or UNC prefix.
+  if (platform === "win32") return !/^(?:[a-z]:[\\/]|\\\\|\/\/[^/])/iu.test(targetPath);
+  return !posix.isAbsolute(targetPath);
+}
+
+export function foreignLocationCount(
+  locations: readonly Pick<Location, "path">[],
+  platform = process.platform,
+): number {
+  return locations.filter(({ path }) => isForeignPath(path, platform)).length;
+}
 
 export function createBackupBundle(data: ExtensionData, date = new Date()): BackupBundle {
   return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: date.toISOString(), ...data };
