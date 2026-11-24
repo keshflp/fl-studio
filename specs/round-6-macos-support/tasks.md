@@ -11,7 +11,7 @@ Order matters. S0 is measurement only and comes first. Each slice keeps Windows 
   - `src/lib/paths.ts`, `src/lib/project-records.ts`, tests.
   - First write the darwin case and NFC tests and watch them fail on the current code. Then implement. Update the one existing expectation `pathsEqual("/Music/Projects", "/music/projects", "darwin") === false` and record why (Image-Line source).
   - Acceptance: new tests pass, `win32` tests unchanged, full suite green on Windows and `m4p`.
-  - Verification on Windows passed with 79 tests. The post-change `m4p` run is pending.
+  - Batch A verification passed on Windows and `m4p` with 79/79 tests at `6a2a11c`.
 
 - [x] **S2 Unicode search** (M2)
   - `src/lib/project-search.ts`, tests. Failing NFD test first.
@@ -32,8 +32,8 @@ Order matters. S0 is measurement only and comes first. Each slice keeps Windows 
 - [x] **S7 Dataless guard (gated on S0 / MAC-12)** (M7)
   - FLP and audio metadata readers check block counts before opening files and show "Not downloaded" for dataless files on macOS. Both package modes and loose-file packages check all entries before ZIP creation and refuse dataless files with Finder guidance.
 
-- [ ] **S8 Docs** (M8)
-  - README support matrix, macOS setup, permission note, preview formats per OS. Every native claim stays marked unverified. Update `docs/progress-2026-11-24.md`.
+- [x] **S8 Docs** (M8)
+  - Added the README support matrix, macOS setup, preview formats, packaging and sharing details, and cross-OS restore guidance. Recorded Round 6 progress and automated checks. Native acceptance remains unverified pending S9.
 
 - [ ] **S9 Native acceptance** (M9, needs Rishi's go-ahead for `ray develop` on `m4p`)
   - Run WIN-1..11 on this Windows machine and MAC-1..12 on `m4p` against scratch folders. Record versions and pass/fail/inconclusive with evidence in `docs/`.
