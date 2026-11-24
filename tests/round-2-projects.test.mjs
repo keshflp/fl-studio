@@ -226,7 +226,7 @@ test("discovers loose and nested projects to the depth limit, with sorted versio
     ["Loose"],
   );
   const summary = await scanLocationSummary(root, PRIMARY_PROJECT_IGNORED_FOLDERS, DEFAULT_PROJECT_SCAN_DEPTH);
-  assert.deepEqual(summary, { health: scan.health, projectCount: 3, audioCount: 1 });
+  assert.deepEqual(summary, { health: scan.health, projectCount: 3, audioCount: 4 });
 });
 
 test("skips global ignores everywhere and FL Studio folders only under the primary location", async (t) => {

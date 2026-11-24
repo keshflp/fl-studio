@@ -99,7 +99,11 @@ function LocationListItem({
       : (health?.message ?? error?.message ?? "Could not scan this folder.");
   const status = isLoading ? "Scanning..." : health ? STATUS_LABELS[health.status] : "Inaccessible";
   const projectCount = isLoading ? "Scanning..." : (summary?.projectCount?.toString() ?? "Unavailable");
-  const audioCount = isLoading ? "Scanning..." : (summary?.audioCount?.toString() ?? "Unavailable");
+  const audioCount = isLoading
+    ? "Scanning..."
+    : summary?.audioTruncated
+      ? `${summary.audioCount}+`
+      : (summary?.audioCount?.toString() ?? "Unavailable");
 
   async function confirmRemoval() {
     const confirmed = await confirmAlert({

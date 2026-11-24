@@ -1,0 +1,39 @@
+import { List } from "@raycast/api";
+import { usePromise } from "@raycast/utils";
+import { formatFromExtension, parseAudioFile } from "../lib/audio-metadata.js";
+import type { AudioFile } from "../lib/audio-scanner.js";
+
+function formatDuration(seconds: number): string {
+  const wholeSeconds = Math.floor(seconds);
+  return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, "0")}`;
+}
+
+export function AudioDetail({ file }: { file: AudioFile }) {
+  const { data: metadata, isLoading } = usePromise(parseAudioFile, [file.path]);
+  const Label = List.Item.Detail.Metadata.Label;
+  const channels = metadata?.channels;
+  const fields = [
+    ["Format", (metadata?.format ?? formatFromExtension(file.extension))?.toUpperCase()],
+    ["Duration", metadata?.durationSeconds !== undefined ? formatDuration(metadata.durationSeconds) : undefined],
+    ["Sample Rate", metadata?.sampleRate ? `${metadata.sampleRate / 1000} kHz` : undefined],
+    ["Bit Depth", metadata?.bitDepth ? `${metadata.bitDepth}-bit` : undefined],
+    ["Channels", channels === 1 ? "Mono" : channels === 2 ? "Stereo" : channels?.toString()],
+    ["Bitrate", metadata?.bitrateKbps ? `${metadata.bitrateKbps} kbps` : undefined],
+    ["Size", `${(file.size / 1_000_000).toFixed(2)} MB`],
+    ["Project", file.projectName],
+    ["Last Modified", new Date(file.modifiedAt).toLocaleString()],
+    ["Full Path", file.path],
+  ] as const;
+
+  return (
+    <List.Item.Detail
+      isLoading={isLoading}
+      metadata={
+        <List.Item.Detail.Metadata>
+          {metadata === null && <Label title="Audio Metadata" text="Unavailable" />}
+          {fields.map(([title, text]) => text && <Label key={title} title={title} text={text} />)}
+        </List.Item.Detail.Metadata>
+      }
+    />
+  );
+}
