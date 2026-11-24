@@ -14,7 +14,7 @@ export function useLocations() {
     setLoadError(undefined);
 
     try {
-      const loaded = (await loadLocations()) ?? []
+      const loaded = (await loadLocations()) ?? [];
 
       setLocations(loaded);
       setIsReady(true);

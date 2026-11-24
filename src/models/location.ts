@@ -7,7 +7,7 @@ export type Location = {
   icon?: string;
 };
 
-export type LocationFormValues = Pick<Location, "name" | "path">;
+export type LocationFormValues = Pick<Location, "name" | "path" | "icon">;
 
 export function createLocation(values: LocationFormValues): Location {
   return { id: randomUUID(), ...values };

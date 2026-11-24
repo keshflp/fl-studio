@@ -55,7 +55,7 @@
     },
     {
       "name": "backup-collaborators",
-      "title": "Back Up Collaborators",
+      "title": "Back up Collaborators",
       "subtitle": "FL Studio",
       "description": "Export collaborator records to a local JSON backup",
       "mode": "no-view"

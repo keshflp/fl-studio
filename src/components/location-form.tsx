@@ -1,9 +1,10 @@
 import { Action, ActionPanel, Form, showToast, Toast, useNavigation } from "@raycast/api";
 import { useForm } from "@raycast/utils";
+import { useRef, useState } from "react";
+import { LOCATION_ICON_OPTIONS } from "../lib/location-icons.js";
+import { pathsEqual } from "../lib/paths.js";
 import type { Location, LocationFormValues } from "../models/location.js";
-import { useState } from "react";
 import { errorMessage } from "../utils.js";
-import { relative } from "node:path";
 
 type LocationFormProps = {
   location?: Location;
@@ -14,17 +15,20 @@ type LocationFormProps = {
 type LocationPickerValues = {
   name: string;
   folders: string[];
+  icon: string;
 };
 
 export function LocationForm({ location, locations, onSave }: LocationFormProps) {
   const { pop } = useNavigation();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
   const isEditing = location !== undefined;
 
   const { handleSubmit, itemProps } = useForm<LocationPickerValues>({
     initialValues: {
       name: location?.name ?? "",
       folders: location ? [location.path] : [],
+      icon: LOCATION_ICON_OPTIONS.find(({ value }) => value === location?.icon)?.value ?? "folder",
     },
     validation: {
       name: (value) => (value?.trim() ? undefined : "Name is required"),
@@ -32,21 +36,21 @@ export function LocationForm({ location, locations, onSave }: LocationFormProps)
         const selectedPath = value?.[0];
         if (!selectedPath) return "Choose a folder";
 
-        const duplicate = locations.some(
-          (item) => item.id !== location?.id && relative(item.path, selectedPath) === "",
-        );
+        const duplicate = locations.some((item) => item.id !== location?.id && pathsEqual(item.path, selectedPath));
 
         return duplicate ? "This folder is already registered" : undefined;
       },
     },
     onSubmit: async (values) => {
-      if (isSubmitting) return false;
+      if (submissionInProgress.current) return false;
+      submissionInProgress.current = true;
       setIsSubmitting(true);
 
       try {
         await onSave({
           name: values.name.trim(),
           path: values.folders[0],
+          icon: values.icon === "folder" ? undefined : values.icon || undefined,
         });
         await showToast({
           style: Toast.Style.Success,
@@ -61,6 +65,7 @@ export function LocationForm({ location, locations, onSave }: LocationFormProps)
         });
         return false;
       } finally {
+        submissionInProgress.current = false;
         setIsSubmitting(false);
       }
     },
@@ -84,6 +89,11 @@ export function LocationForm({ location, locations, onSave }: LocationFormProps)
         allowMultipleSelection={false}
         {...itemProps.folders}
       />
+      <Form.Dropdown title="Icon" {...itemProps.icon}>
+        {LOCATION_ICON_OPTIONS.map((option) => (
+          <Form.Dropdown.Item key={option.value} {...option} />
+        ))}
+      </Form.Dropdown>
     </Form>
   );
 }
