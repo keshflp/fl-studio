@@ -5,6 +5,8 @@ export type SearchableProject = {
   locationName: string;
   files: { name: string }[];
   extraTerms?: string[];
+  tags?: string[];
+  favorite?: boolean;
 };
 
 function isSubsequence(token: string, text: string): boolean {
@@ -60,13 +62,24 @@ export function scoreTokenAgainstText(token: string, text: string): number {
   return score(token.toLowerCase(), text.toLowerCase());
 }
 
+function scoreTag(token: string, tags: string[]): number {
+  if (tags.includes(token)) return 1000;
+  return tags.some((tag) => tag.startsWith(token)) ? 800 : 0;
+}
+
 export function filterAndSortProjects<T extends SearchableProject & { modifiedAt: number }>(
   projects: T[],
   query: string,
   sortOrder: ProjectSortOrder,
 ): T[] {
-  const tokens = query.toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  const tokens = query
+    .toLowerCase()
+    .trim()
+    .split(/\s+/u)
+    .filter((token) => token && token !== "#");
   const compare = (a: T, b: T) => {
+    const byFavorite = Number(b.favorite === true) - Number(a.favorite === true);
+    if (byFavorite) return byFavorite;
     const byName = a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en");
     const newestFirst = b.modifiedAt - a.modifiedAt;
     if (sortOrder === "name") return byName || newestFirst;
@@ -82,7 +95,12 @@ export function filterAndSortProjects<T extends SearchableProject & { modifiedAt
       project.locationName,
       ...(project.extraTerms ?? []),
     ].map((field) => field.toLowerCase());
-    const scores = tokens.map((token) => fields.reduce((best, field) => Math.max(best, score(token, field)), 0));
+    const tags = (project.tags ?? []).map((tag) => tag.toLowerCase());
+    const scores = tokens.map((token) =>
+      token.startsWith("#")
+        ? scoreTag(token.slice(1), tags)
+        : fields.reduce((best, field) => Math.max(best, score(token, field)), 0),
+    );
     if (scores.every((value) => value > 0)) {
       matches.push({ project, score: scores.reduce((total, value) => total + value, 0) });
     }

@@ -1,7 +1,11 @@
 import { Action, ActionPanel, Alert, confirmAlert, Detail, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
 import { CollaboratorForm } from "./components/collaborator-form.js";
+import { CollaboratorProjects } from "./components/collaborator-projects.js";
 import { Collaborator, CollaboratorFormValues } from "./models/collaborator.js";
 import { useCollaborators } from "./hooks/use-collaborators.js";
+import { useLocations } from "./hooks/use-locations.js";
+import { useProjectRecords } from "./hooks/use-project-records.js";
+import { getProjectsLocation } from "./utils.js";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
@@ -34,6 +38,9 @@ export default function Command() {
     updateCollaborator,
     removeCollaborator,
   } = useCollaborators();
+  const { locations, isLoading: isLoadingLocations, loadError: locationsError } = useLocations();
+  const { records, isLoading: isLoadingRecords, loadError: recordsError } = useProjectRecords();
+  const projectLocations = [getProjectsLocation(), ...locations];
 
   if (loadError) {
     return (
@@ -51,7 +58,7 @@ export default function Command() {
 
   return (
     <List
-      isLoading={isLoading}
+      isLoading={isLoading || isLoadingLocations || isLoadingRecords}
       searchBarPlaceholder="Search collaborators"
       actions={
         isReady ? (
@@ -74,66 +81,89 @@ export default function Command() {
         />
       ) : null}
 
-      {collaborators.map((collaborator) => (
-        <List.Item
-          key={collaborator.id}
-          id={collaborator.id}
-          icon={Icon.Person}
-          title={collaborator.name}
-          subtitle={collaborator.email}
-          keywords={[collaborator.email]}
-          actions={
-            <ActionPanel>
-              <Action.CopyToClipboard
-                title="Copy Collaborator"
-                content={collaborator.email}
-                shortcut={Keyboard.Shortcut.Common.Copy}
-              />
-              <Action.Push
-                title="Edit Collaborator"
-                icon={Icon.Pencil}
-                shortcut={Keyboard.Shortcut.Common.Edit}
-                target={
-                  <CollaboratorForm
-                    collaborator={collaborator}
-                    collaborators={collaborators}
-                    onSave={(values) => updateCollaborator(collaborator.id, values)}
+      {collaborators.map((collaborator) => {
+        const projects = records.filter(({ collaboratorIds }) => collaboratorIds.includes(collaborator.id));
+        return (
+          <List.Item
+            key={collaborator.id}
+            id={collaborator.id}
+            icon={Icon.Person}
+            title={collaborator.name}
+            subtitle={collaborator.email}
+            keywords={[collaborator.email]}
+            accessories={
+              projects.length > 0
+                ? [{ text: `${projects.length} ${projects.length === 1 ? "project" : "projects"}` }]
+                : []
+            }
+            actions={
+              <ActionPanel>
+                <Action.CopyToClipboard
+                  title="Copy Collaborator"
+                  content={collaborator.email}
+                  shortcut={Keyboard.Shortcut.Common.Copy}
+                />
+                {!isLoadingLocations && !isLoadingRecords && (
+                  <Action.Push
+                    title="Show Projects"
+                    icon={Icon.List}
+                    target={
+                      <CollaboratorProjects
+                        collaboratorName={collaborator.name}
+                        records={projects}
+                        locations={projectLocations}
+                        locationsError={locationsError}
+                        recordsError={recordsError}
+                      />
+                    }
                   />
-                }
-              />
-              <AddCollaboratorAction collaborators={collaborators} onAdd={addCollaborator} />
-              <Action
-                title="Delete Collaborator"
-                icon={Icon.Trash}
-                style={Action.Style.Destructive}
-                shortcut={Keyboard.Shortcut.Common.Remove}
-                onAction={async () => {
-                  const confirmed = await confirmAlert({
-                    title: `Delete ${collaborator.name}?`,
-                    message: "This removes the collaborator from the extension.",
-                    primaryAction: {
-                      title: "Delete Collaborator",
-                      style: Alert.ActionStyle.Destructive,
-                    },
-                  });
-                  if (!confirmed) return;
-
-                  try {
-                    await removeCollaborator(collaborator.id);
-                    await showToast({ style: Toast.Style.Success, title: "Collaborator deleted" });
-                  } catch (error) {
-                    await showToast({
-                      style: Toast.Style.Failure,
-                      title: "Could not delete collaborator",
-                      message: errorMessage(error),
-                    });
+                )}
+                <Action.Push
+                  title="Edit Collaborator"
+                  icon={Icon.Pencil}
+                  shortcut={Keyboard.Shortcut.Common.Edit}
+                  target={
+                    <CollaboratorForm
+                      collaborator={collaborator}
+                      collaborators={collaborators}
+                      onSave={(values) => updateCollaborator(collaborator.id, values)}
+                    />
                   }
-                }}
-              />
-            </ActionPanel>
-          }
-        />
-      ))}
+                />
+                <AddCollaboratorAction collaborators={collaborators} onAdd={addCollaborator} />
+                <Action
+                  title="Delete Collaborator"
+                  icon={Icon.Trash}
+                  style={Action.Style.Destructive}
+                  shortcut={Keyboard.Shortcut.Common.Remove}
+                  onAction={async () => {
+                    const confirmed = await confirmAlert({
+                      title: `Delete ${collaborator.name}?`,
+                      message: "This removes the collaborator from the extension.",
+                      primaryAction: {
+                        title: "Delete Collaborator",
+                        style: Alert.ActionStyle.Destructive,
+                      },
+                    });
+                    if (!confirmed) return;
+
+                    try {
+                      await removeCollaborator(collaborator.id);
+                      await showToast({ style: Toast.Style.Success, title: "Collaborator deleted" });
+                    } catch (error) {
+                      await showToast({
+                        style: Toast.Style.Failure,
+                        title: "Could not delete collaborator",
+                        message: errorMessage(error),
+                      });
+                    }
+                  }}
+                />
+              </ActionPanel>
+            }
+          />
+        );
+      })}
     </List>
   );
 }

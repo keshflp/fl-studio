@@ -1,0 +1,61 @@
+import { normalizeTags, type ProjectRecord } from "../models/project-record.js";
+
+const UUID_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+// Stored paths are joined to a location root, so reject absolute paths and traversal segments.
+function isRelativeProjectPath(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    !value.includes("\0") &&
+    (process.platform !== "win32" || (!value.includes("\\") && !/^[a-z]:/iu.test(value))) &&
+    value.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  );
+}
+
+function isProjectRecord(value: unknown): value is ProjectRecord {
+  if (typeof value !== "object" || value === null) return false;
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "string" &&
+    UUID_PATTERN.test(candidate.id) &&
+    isNonEmptyString(candidate.locationId) &&
+    isRelativeProjectPath(candidate.relativePath) &&
+    isNonEmptyString(candidate.name) &&
+    Array.isArray(candidate.tags) &&
+    candidate.tags.every((tag: unknown) => typeof tag === "string") &&
+    (candidate.note === undefined || typeof candidate.note === "string") &&
+    typeof candidate.favorite === "boolean" &&
+    Array.isArray(candidate.collaboratorIds) &&
+    candidate.collaboratorIds.every(isNonEmptyString) &&
+    typeof candidate.updatedAt === "number" &&
+    Number.isFinite(candidate.updatedAt)
+  );
+}
+
+export function parseProjectRecords(text: string, subject: string): ProjectRecord[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${subject} is not valid JSON. It was left unchanged.`);
+  }
+
+  if (!Array.isArray(parsed) || !parsed.every(isProjectRecord)) {
+    throw new Error(`${subject} has an unexpected shape. It was left unchanged.`);
+  }
+  const ids = new Set(parsed.map(({ id }) => id.toLowerCase()));
+  if (ids.size !== parsed.length) {
+    throw new Error(`${subject} contains duplicate identities. It was left unchanged.`);
+  }
+
+  return parsed.map((record) => ({
+    ...record,
+    tags: normalizeTags(record.tags),
+    collaboratorIds: [...new Set(record.collaboratorIds)],
+  }));
+}
