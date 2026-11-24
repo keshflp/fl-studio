@@ -10,7 +10,9 @@ import type { DiscoveredProject, LocationProjectScan } from "./project-scanner.j
 
 export function projectRecordKey(locationId: string, relativePath: string, platform = process.platform): string {
   const key = `${locationId}\0${relativePath}`;
-  return platform === "win32" ? key.toLowerCase() : key;
+  if (platform === "win32") return key.toLowerCase();
+  if (platform === "darwin") return key.normalize("NFC").toLowerCase();
+  return key;
 }
 
 export function relativeProjectPath(locationPath: string, projectPath: string, platform = process.platform): string {
@@ -27,7 +29,7 @@ export type RecordMatch = {
 function uniqueByName<T>(items: Iterable<T>, getName: (item: T) => string) {
   const byName = new Map<string, T | null>();
   for (const item of items) {
-    const name = getName(item).toLowerCase();
+    const name = getName(item).normalize("NFC").toLowerCase();
     byName.set(name, byName.has(name) ? null : item);
   }
   return byName;

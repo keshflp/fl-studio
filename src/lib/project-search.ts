@@ -58,8 +58,12 @@ function score(token: string, text: string): number {
   return 0;
 }
 
+function normalizeSearchText(text: string): string {
+  return text.normalize("NFC").toLowerCase();
+}
+
 export function scoreTokenAgainstText(token: string, text: string): number {
-  return score(token.toLowerCase(), text.toLowerCase());
+  return score(normalizeSearchText(token), normalizeSearchText(text));
 }
 
 function scoreTag(token: string, tags: string[]): number {
@@ -72,8 +76,7 @@ export function filterAndSortProjects<T extends SearchableProject & { modifiedAt
   query: string,
   sortOrder: ProjectSortOrder,
 ): T[] {
-  const tokens = query
-    .toLowerCase()
+  const tokens = normalizeSearchText(query)
     .trim()
     .split(/\s+/u)
     .filter((token) => token && token !== "#");
@@ -94,8 +97,8 @@ export function filterAndSortProjects<T extends SearchableProject & { modifiedAt
       ...project.files.map(({ name }) => name),
       project.locationName,
       ...(project.extraTerms ?? []),
-    ].map((field) => field.toLowerCase());
-    const tags = (project.tags ?? []).map((tag) => tag.toLowerCase());
+    ].map(normalizeSearchText);
+    const tags = (project.tags ?? []).map(normalizeSearchText);
     const scores = tokens.map((token) =>
       token.startsWith("#")
         ? scoreTag(token.slice(1), tags)

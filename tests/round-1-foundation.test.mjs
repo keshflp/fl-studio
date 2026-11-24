@@ -34,7 +34,8 @@ test("normalizes and compares paths with the selected platform's rules", () => {
   assert.ok(pathsEqual("C:/Projects", "c:\\PROJECTS\\", "win32"));
   assert.ok(pathsEqual("//server/share", "//SERVER/share/", "win32"));
   assert.ok(pathsEqual("/Music/Projects/", "/Music/Projects", "linux"));
-  assert.equal(pathsEqual("/Music/Projects", "/music/projects", "darwin"), false);
+  // Image-Line: "Case-sensitive file systems are not supported!" https://support.image-line.com/action/knowledgebase?ans=82
+  assert.equal(pathsEqual("/Music/Projects", "/music/projects", "darwin"), true);
   assert.equal(pathsEqual("/Music/Projects", "/Music\\Projects", "linux"), false);
 });
 
@@ -45,7 +46,8 @@ test("identifies strict descendants on Windows and POSIX", () => {
   assert.ok(isSubpath("/music", "/music/..beat", "darwin"));
   assert.equal(isSubpath("/music", "/music/.", "darwin"), false);
   assert.equal(isSubpath("/music", "/music-old/song", "linux"), false);
-  assert.equal(isSubpath("/Music", "/music/song", "darwin"), false);
+  assert.equal(isSubpath("/Music", "/music/song", "darwin"), true);
+  assert.equal(isSubpath("/Music", "/music/song", "linux"), false);
   assert.equal(isSubpath("C:/Projects", "D:/Projects/Song", "win32"), false);
   assert.equal(isSubpath("//server/share", "//server/other/song", "win32"), false);
 });

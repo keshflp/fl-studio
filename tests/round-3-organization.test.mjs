@@ -91,7 +91,7 @@ test("matches by location and relative path even if the project name has changed
   assert.deepEqual(result.relinked, []);
 });
 
-test("handles Windows path case while keeping POSIX relative paths case-sensitive", () => {
+test("matches record keys using each platform's case and normalization rules", () => {
   const project = { path: "C:\\LIBRARY\\2026\\ALBUM", name: "Different name" };
   const windowsScan = scan("library", "c:\\Library", [project]);
   assert.equal(relativeProjectPath(windowsScan.location.path, project.path, "win32"), "2026/ALBUM");
@@ -99,9 +99,15 @@ test("handles Windows path case while keeping POSIX relative paths case-sensitiv
     [...matchProjectRecords([album], [windowsScan], { platform: "win32" }).byProjectId],
     [[project.path, album]],
   );
-  assert.equal(projectRecordKey("library", "2026/Album", "darwin"), "library\0" + "2026/Album");
-  const posixScan = scan("library", "/library", [{ ...project, path: "/library/2026/ALBUM" }]);
-  assert.equal(matchProjectRecords([album], [posixScan], { platform: "darwin" }).byProjectId.size, 0);
+  assert.equal(projectRecordKey("library", "2026/Album", "linux"), "library\0" + "2026/Album");
+  const linuxScan = scan("library", "/library", [{ ...project, path: "/library/2026/ALBUM" }]);
+  assert.equal(matchProjectRecords([album], [linuxScan], { platform: "linux" }).byProjectId.size, 0);
+
+  const record = { ...album, relativePath: "2026/Café" };
+  const macProject = { ...project, path: "/library/2026/CAFE\u0301" };
+  const macScan = scan("library", "/library", [macProject]);
+  assert.equal(projectRecordKey("library", "2026/CAFE\u0301", "darwin"), "library\0" + "2026/café");
+  assert.equal(matchProjectRecords([record], [macScan], { platform: "darwin" }).byProjectId.get(macProject.path), record);
 });
 
 test("keeps loose project metadata attached when the location root moves", async (t) => {

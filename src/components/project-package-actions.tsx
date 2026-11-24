@@ -1,5 +1,6 @@
 import { Action, ActionPanel, Clipboard, Icon, showToast, Toast } from "@raycast/api";
 import { basename } from "node:path";
+import { accessDeniedMessage, isAccessDeniedError } from "../lib/paths.js";
 import { PACKAGE_OPTIONS, packageProject, type PackageMode } from "../lib/project-package.js";
 import type { DiscoveredProject } from "../lib/project-scanner.js";
 import { errorMessage, revealFileAction } from "../utils.js";
@@ -31,7 +32,10 @@ async function packageWithFeedback(project: DiscoveredProject, mode: PackageMode
   } catch (error) {
     toast.style = Toast.Style.Failure;
     toast.title = "Could not package project";
-    toast.message = errorMessage(error);
+    toast.message =
+      process.platform === "darwin" && isAccessDeniedError(error)
+        ? accessDeniedMessage(process.platform)
+        : errorMessage(error);
   }
 }
 

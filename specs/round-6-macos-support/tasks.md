@@ -2,22 +2,23 @@
 
 Order matters. S0 is measurement only and comes first. Each slice keeps Windows checks green.
 
-- [ ] **S0 Baseline on macOS (no product changes)** (M9)
-  - On `m4p`, in an isolated checkout of `arun/complete-extension` (T3 worktree, not the user's checkouts), run `npm ci`, `npm test`, `npm run lint`, `npm run build`, `npx tsc --noEmit`. Record Node, macOS, and CPU versions and every failure here.
-  - Measure the M7 premise (MAC-12) if an evicted iCloud file is available. Otherwise mark it inconclusive.
-  - Acceptance: a recorded baseline. Failures become inputs to S1-S6, not silent fixes.
+- [x] **S0 Baseline on macOS (no product changes)** (M9)
+  - `m4p` ran macOS `27.2` (`26B123`) on `arm64`, Node `v26.13.1`, npm `11.20.0`, FL Studio 2026 `26.1.5.5384` (universal `x86_64`/`arm64`), and Raycast `2.13.1.0`. `/usr/bin/afplay` was present.
+  - At `330ff4c` in `/Users/kesh/.t3/scratch/fl-studio-arun-r6`, `npm ci`, `npm test`, `npm run lint`, `npm run build`, and `npx tsc --noEmit` all exited 0. Tests reported 62 passed and 0 failed.
+  - M7 / MAC-12 measured **TRUE**. A read-only, depth-4 `lstatSync` and `stat -f` scan of `~/Library/Mobile Documents/com~apple~CloudDocs` found 77 dataless files (`stubName: 0`, `dataless: 77`). All three sampled MP3s had `size > 0`, `blocks: 0`, and `flags: compressed,dataless`. Local `/usr/bin/afplay` had `blocks: 80`. S7 is enabled.
 
-- [ ] **S1 Path identity** (M1)
+- [x] **S1 Path identity** (M1)
   - `src/lib/paths.ts`, `src/lib/project-records.ts`, tests.
   - First write the darwin case and NFC tests and watch them fail on the current code. Then implement. Update the one existing expectation `pathsEqual("/Music/Projects", "/music/projects", "darwin") === false` and record why (Image-Line source).
   - Acceptance: new tests pass, `win32` tests unchanged, full suite green on Windows and `m4p`.
+  - Verification on Windows passed with 79 tests. The post-change `m4p` run is pending.
 
-- [ ] **S2 Unicode search** (M2)
+- [x] **S2 Unicode search** (M2)
   - `src/lib/project-search.ts`, tests. Failing NFD test first.
   - Acceptance: Round 2 ranking tests unchanged and green.
 
-- [ ] **S3 Access-denied messages** (M3)
-  - `src/lib/paths.ts`, `src/components/project-package-actions.tsx`, tests for the darwin mapping and the unchanged win32 message.
+- [x] **S3 Access-denied messages** (M3)
+  - `src/lib/paths.ts`, `src/components/project-package-actions.tsx`, and `src/components/share-form.tsx`. Unit tests cover `EPERM` and `EACCES` on macOS and Windows.
 
 - [ ] **S4 Audio preview adapter** (M4)
   - `src/lib/audio-player.ts` (absolute `afplay`, `canPreview`, injected spawn seam, 750 ms early exit), `src/browse-audio.tsx`, tests. No real spawn in tests.

@@ -15,6 +15,7 @@ import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { useRef, useState } from "react";
 import { useCollaborators } from "../hooks/use-collaborators.js";
+import { accessDeniedMessage, isAccessDeniedError } from "../lib/paths.js";
 import { PACKAGE_OPTIONS, packageProject, type PackageMode } from "../lib/project-package.js";
 import type { DiscoveredProject } from "../lib/project-scanner.js";
 import { buildShareUrl, type ShareVia } from "../lib/share-links.js";
@@ -97,10 +98,12 @@ function ShareFields({
       await showHUD("File copied. Paste it into the message.");
     } catch (error) {
       await toast?.hide();
+      const packagingDenied =
+        toast && path === undefined && process.platform === "darwin" && isAccessDeniedError(error);
       await showToast({
         style: Toast.Style.Failure,
         title: "Could not share file",
-        message: errorMessage(error),
+        message: packagingDenied ? accessDeniedMessage(process.platform) : errorMessage(error),
         primaryAction: path ? revealFileAction(path) : undefined,
       });
     } finally {
