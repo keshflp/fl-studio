@@ -1,4 +1,5 @@
 import { LocalStorage } from "@raycast/api";
+import { stat } from "node:fs/promises";
 import { parseAudioFile } from "./audio-metadata.js";
 import { startPreview, stopPreview, type PreviewState } from "./audio-player.js";
 
@@ -29,19 +30,17 @@ function isPreviewState(value: unknown): value is PreviewState {
 async function clearPreview(): Promise<void> {
   const stored = await LocalStorage.getItem(PREVIEW_KEY);
   if (stored === undefined) return;
-  try {
-    let state: unknown;
-    if (typeof stored === "string") {
-      try {
-        state = JSON.parse(stored);
-      } catch {
-        // A corrupt stored value supplies no process to stop.
-      }
+  let state: unknown;
+  if (typeof stored === "string") {
+    try {
+      state = JSON.parse(stored);
+    } catch {
+      // A corrupt stored value supplies no process to stop.
     }
-    if (isPreviewState(state)) await stopPreview(state);
-  } finally {
-    await LocalStorage.removeItem(PREVIEW_KEY);
   }
+  // Keep the process ID available for a retry if stopping fails.
+  if (isPreviewState(state)) await stopPreview(state);
+  await LocalStorage.removeItem(PREVIEW_KEY);
 }
 
 // Wait for earlier actions so repeated Play/Stop presses cannot lose track of a process.
@@ -53,6 +52,7 @@ function schedulePreviewAction(action: () => Promise<void>): Promise<void> {
 
 export function playAudioPreview(path: string): Promise<void> {
   return schedulePreviewAction(async () => {
+    if (!(await stat(path)).isFile()) throw new Error("The audio file is unavailable.");
     await clearPreview();
     const metadata = await parseAudioFile(path);
     const state = await startPreview(path, metadata?.durationSeconds);

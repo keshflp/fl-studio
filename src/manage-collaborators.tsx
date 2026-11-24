@@ -5,11 +5,7 @@ import { Collaborator, CollaboratorFormValues } from "./models/collaborator.js";
 import { useCollaborators } from "./hooks/use-collaborators.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { useProjectRecords } from "./hooks/use-project-records.js";
-import { getProjectsLocation } from "./utils.js";
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Unknown error";
-}
+import { errorMessage, getProjectsLocation } from "./utils.js";
 
 type AddCollaboratorActionProps = {
   collaborators: Collaborator[];

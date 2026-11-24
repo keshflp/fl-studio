@@ -44,16 +44,19 @@ export function parseProjectRecords(text: string, subject: string): ProjectRecor
   } catch {
     throw new Error(`${subject} is not valid JSON. It was left unchanged.`);
   }
+  return validateProjectRecords(parsed, subject);
+}
 
-  if (!Array.isArray(parsed) || !parsed.every(isProjectRecord)) {
+export function validateProjectRecords(value: unknown, subject: string): ProjectRecord[] {
+  if (!Array.isArray(value) || !value.every(isProjectRecord)) {
     throw new Error(`${subject} has an unexpected shape. It was left unchanged.`);
   }
-  const ids = new Set(parsed.map(({ id }) => id.toLowerCase()));
-  if (ids.size !== parsed.length) {
+  const ids = new Set(value.map(({ id }) => id.toLowerCase()));
+  if (ids.size !== value.length) {
     throw new Error(`${subject} contains duplicate identities. It was left unchanged.`);
   }
 
-  return parsed.map((record) => ({
+  return value.map((record) => ({
     ...record,
     tags: normalizeTags(record.tags),
     collaboratorIds: [...new Set(record.collaboratorIds)],

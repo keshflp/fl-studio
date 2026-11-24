@@ -21,15 +21,18 @@ export function parseCollaboratorRecords(text: string, subject: string): Collabo
   } catch {
     throw new Error(`${subject} is not valid JSON. It was left unchanged.`);
   }
+  return validateCollaboratorRecords(parsed, subject);
+}
 
-  if (!Array.isArray(parsed) || !parsed.every(isCollaboratorRecord)) {
+export function validateCollaboratorRecords(value: unknown, subject: string): Collaborator[] {
+  if (!Array.isArray(value) || !value.every(isCollaboratorRecord)) {
     throw new Error(`${subject} has an unexpected shape. It was left unchanged.`);
   }
 
-  const ids = new Set(parsed.map((collaborator) => collaborator.id));
-  if (ids.size !== parsed.length) {
+  const ids = new Set(value.map((collaborator) => collaborator.id));
+  if (ids.size !== value.length) {
     throw new Error(`${subject} contains duplicate identities. They were left unchanged.`);
   }
 
-  return parsed;
+  return value;
 }

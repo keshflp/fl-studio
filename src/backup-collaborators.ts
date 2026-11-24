@@ -1,22 +1,20 @@
 import { showToast, Toast } from "@raycast/api";
-import { loadCollaborators } from "./repositories/collaborators.js";
-import { getCollaboratorsBackupPath, writeCollaboratorBackup } from "./backup.js";
-import { errorMessage } from "./utils.js";
+import { backUpExtensionData } from "./repositories/extension-data.js";
+import { errorMessage, revealFileAction } from "./utils.js";
 
 export default async function Command() {
   try {
-    const collaborators = await loadCollaborators();
-    await writeCollaboratorBackup(collaborators);
-    const recordLabel = collaborators.length === 1 ? "record" : "records";
+    const path = await backUpExtensionData();
     await showToast({
       style: Toast.Style.Success,
-      title: "Collaborators backed up",
-      message: `${collaborators.length} ${recordLabel} saved to ${getCollaboratorsBackupPath()}`,
+      title: "Extension data backed up",
+      message: path,
+      primaryAction: revealFileAction(path),
     });
   } catch (error) {
     await showToast({
       style: Toast.Style.Failure,
-      title: "Could not back up collaborators",
+      title: "Could not back up extension data",
       message: errorMessage(error),
     });
   }

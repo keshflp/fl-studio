@@ -12,11 +12,13 @@ import {
 import { usePromise } from "@raycast/utils";
 import { useMemo, useState } from "react";
 import { AudioDetail } from "./components/audio-detail.js";
+import { ShareForm } from "./components/share-form.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { playAudioPreview, stopAudioPreview } from "./lib/audio-preview-state.js";
 import { AUDIO_SCAN_CAP, scanAllLocationsAudio } from "./lib/audio-scanner.js";
 import { filterAndSortProjects, type ProjectSortOrder } from "./lib/project-search.js";
-import { errorMessage, getProjectLocations, getProjectsLocation, listFlpFiles, openProject } from "./utils.js";
+import { listFlpFiles } from "./lib/project-scanner.js";
+import { errorMessage, getProjectLocations, getProjectsLocation, openProject } from "./utils.js";
 
 const ALL_LOCATIONS = "all";
 const SORT_LABELS = { newest: "Newest", oldest: "Oldest", name: "Name A–Z" } satisfies Record<ProjectSortOrder, string>;
@@ -264,6 +266,11 @@ export default function Command() {
                           }
                         />
                         <Action.CopyToClipboard title="Copy Path" content={file.path} />
+                        <Action.Push
+                          title="Share with Collaborators…"
+                          icon={Icon.Envelope}
+                          target={<ShareForm target={{ kind: "audio", file }} />}
+                        />
                         {projectFolder && (
                           <Action
                             title="Open Project"

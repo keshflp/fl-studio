@@ -2,7 +2,9 @@ import { Action, ActionPanel, Icon, Keyboard, List, openExtensionPreferences, sh
 import { usePromise } from "@raycast/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectDetailsForm } from "./components/project-details-form.js";
+import { ProjectPackageActions } from "./components/project-package-actions.js";
 import { OpenProjectAction, ProjectVersions } from "./components/project-versions.js";
+import { ShareForm } from "./components/share-form.js";
 import { useCollaborators } from "./hooks/use-collaborators.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { useProjectRecords } from "./hooks/use-project-records.js";
@@ -170,7 +172,12 @@ function ProjectOrganizationActions({
 
 export default function Command() {
   const { locations, isReady, loadError, isLoading: isLoadingLocations, reload } = useLocations();
-  const { collaborators, isLoading: isLoadingCollaborators } = useCollaborators();
+  const {
+    collaborators,
+    isLoading: isLoadingCollaborators,
+    loadError: collaboratorsError,
+    reload: reloadCollaborators,
+  } = useCollaborators();
   const {
     records,
     isReady: recordsReady,
@@ -199,6 +206,9 @@ export default function Command() {
   useEffect(() => {
     if (recordsError) void showRecordError("Could not load project details", recordsError);
   }, [recordsError]);
+  useEffect(() => {
+    if (collaboratorsError) void showRecordError("Could not load collaborators", collaboratorsError);
+  }, [collaboratorsError]);
 
   useEffect(() => {
     if (!isReady || !recordsReady || !data || isScanning || error || checkedScan.current === data) return;
@@ -312,7 +322,11 @@ export default function Command() {
       icon={Icon.ArrowClockwise}
       shortcut={Keyboard.Shortcut.Common.Refresh}
       onAction={async () => {
-        await Promise.all([loadError ? reload() : revalidate(), recordsError ? reloadRecords() : undefined]);
+        await Promise.all([
+          loadError ? reload() : revalidate(),
+          recordsError ? reloadRecords() : undefined,
+          collaboratorsError ? reloadCollaborators() : undefined,
+        ]);
       }}
     />
   );
@@ -459,6 +473,16 @@ export default function Command() {
                         title={process.platform === "win32" ? "Show in Explorer" : "Show in Finder"}
                       />
                       {project.kind === "folder" && <Action.Open title="Open Project Folder" target={project.path} />}
+                      <ProjectPackageActions project={project} />
+                      <Action.Push
+                        title="Share with Collaborators…"
+                        icon={Icon.Envelope}
+                        target={
+                          <ShareForm
+                            target={{ kind: "project", project, assignedIds: project.record?.collaboratorIds }}
+                          />
+                        }
+                      />
                       <Action.CopyToClipboard title="Copy Path" content={project.path} />
                       <ActionPanel.Submenu title="Sort by">
                         {SORT_ORDERS.map((order) => (

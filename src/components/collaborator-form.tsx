@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Form, showToast, Toast, useNavigation } from "@raycast/api";
 import { useForm } from "@raycast/utils";
 import { Collaborator, CollaboratorFormValues } from "../models/collaborator.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage } from "../utils.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -15,6 +15,7 @@ type CollaboratorFormProps = {
 export function CollaboratorForm({ collaborator, collaborators, onSave }: CollaboratorFormProps) {
   const { pop } = useNavigation();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitting = useRef(false);
   const isEditing = collaborator !== undefined;
 
   const { handleSubmit, itemProps } = useForm<CollaboratorFormValues>({
@@ -37,7 +38,8 @@ export function CollaboratorForm({ collaborator, collaborators, onSave }: Collab
       },
     },
     onSubmit: async (values) => {
-      if (isSubmitting) return false;
+      if (submitting.current) return false;
+      submitting.current = true;
       setIsSubmitting(true);
 
       try {
@@ -50,11 +52,12 @@ export function CollaboratorForm({ collaborator, collaborators, onSave }: Collab
       } catch (error) {
         await showToast({
           style: Toast.Style.Failure,
-          title: isEditing ? "Failed to updated collaborator" : "Failed to add collaborator",
+          title: isEditing ? "Failed to update collaborator" : "Failed to add collaborator",
           message: errorMessage(error),
         });
         return false;
       } finally {
+        submitting.current = false;
         setIsSubmitting(false);
       }
     },

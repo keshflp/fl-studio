@@ -1,14 +1,15 @@
 import { LocalStorage } from "@raycast/api";
 import type { Collaborator } from "../models/collaborator.js";
 import { parseCollaboratorRecords } from "./collaborator-records.js";
-import { readCollaboratorBackup } from "../backup.js";
+import { getBackupsDirectory } from "../backup.js";
+import { readCollaboratorBackup } from "../lib/backup-io.js";
 
 export const COLLABORATORS_STORAGE_KEY = "collaborators:v1";
 
 export async function loadCollaborators(): Promise<Collaborator[]> {
   const stored = await LocalStorage.getItem<string>(COLLABORATORS_STORAGE_KEY);
   if (stored === undefined) {
-    const restored = await readCollaboratorBackup();
+    const restored = await readCollaboratorBackup(getBackupsDirectory());
     if (restored === null) return [];
     await saveCollaborators(restored);
     return restored;
