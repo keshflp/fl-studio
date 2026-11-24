@@ -1,5 +1,6 @@
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { extname } from "node:path";
+import { isDataless } from "./dataless.js";
 
 const MAX_HEADER_BYTES = 256 * 1024;
 
@@ -27,6 +28,9 @@ export type AudioMetadata = {
   channels?: number;
   bitrateKbps?: number;
 };
+
+export type AudioReadResult =
+  { status: "ok"; metadata: AudioMetadata } | { status: "dataless" } | { status: "unavailable" };
 
 type HeaderRead = { offset: number; length: number };
 type HeaderParser = Generator<HeaderRead, AudioMetadata | null, Buffer>;
@@ -249,33 +253,43 @@ export function parseAudioHeader(head: Buffer, fileSize: number, format: AudioFo
   return next.value;
 }
 
-export async function parseAudioFile(path: string): Promise<AudioMetadata | null> {
+export async function readAudioMetadata(
+  path: string,
+  { platform = process.platform }: { platform?: NodeJS.Platform } = {},
+): Promise<AudioReadResult> {
   const format = formatFromExtension(extname(path));
-  if (!format) return null;
+  if (!format) return { status: "unavailable" };
 
   try {
+    const stats = await stat(path);
+    if (!stats.isFile()) return { status: "unavailable" };
+    if (isDataless(stats, platform)) return { status: "dataless" };
+
     const file = await open(path, "r");
     try {
-      const stats = await file.stat();
-      if (!stats.isFile()) return null;
       const { size } = stats;
       const parser = parseHeader(size, format);
       let remaining = MAX_HEADER_BYTES;
       let next = parser.next();
       while (!next.done) {
         const { offset, length } = next.value;
-        if (offset + length > size || length > remaining) return null;
+        if (offset + length > size || length > remaining) return { status: "unavailable" };
         const buffer = Buffer.alloc(length);
         const { bytesRead } = await file.read(buffer, 0, length, offset);
-        if (bytesRead !== length) return null;
+        if (bytesRead !== length) return { status: "unavailable" };
         remaining -= bytesRead;
         next = parser.next(buffer);
       }
-      return next.value;
+      return next.value ? { status: "ok", metadata: next.value } : { status: "unavailable" };
     } finally {
       await file.close();
     }
   } catch {
-    return null;
+    return { status: "unavailable" };
   }
+}
+
+export async function parseAudioFile(path: string): Promise<AudioMetadata | null> {
+  const result = await readAudioMetadata(path);
+  return result.status === "ok" ? result.metadata : null;
 }

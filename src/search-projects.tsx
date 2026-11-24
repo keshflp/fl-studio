@@ -8,7 +8,7 @@ import { ShareForm } from "./components/share-form.js";
 import { useCollaborators } from "./hooks/use-collaborators.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { useProjectRecords } from "./hooks/use-project-records.js";
-import { parseFlpFile } from "./lib/flp-parser.js";
+import { readFlpMetadata } from "./lib/flp-parser.js";
 import { matchProjectRecords, upsertProjectRecord } from "./lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "./lib/project-scanner.js";
 import { filterAndSortProjects, type ProjectSortOrder } from "./lib/project-search.js";
@@ -35,7 +35,8 @@ async function showRecordError(title: string, error: unknown) {
 }
 
 function ProjectDetail({ project }: { project: ProjectView }) {
-  const { data: metadata, isLoading } = usePromise(parseFlpFile, [project.latestFile.path]);
+  const { data, isLoading } = usePromise(readFlpMetadata, [project.latestFile.path]);
+  const metadata = data?.status === "ok" ? data.metadata : undefined;
   const Label = List.Item.Detail.Metadata.Label;
   const TagList = List.Item.Detail.Metadata.TagList;
   const fields = [
@@ -53,7 +54,8 @@ function ProjectDetail({ project }: { project: ProjectView }) {
       metadata={
         <List.Item.Detail.Metadata>
           {fields.map(([title, text]) => text && <Label key={title} title={title} text={text} />)}
-          {metadata === null && <Label title="FL Studio Metadata" text="Unavailable" />}
+          {data?.status === "dataless" && <Label title="FL Studio Metadata" text="Not downloaded" />}
+          {data?.status === "unavailable" && <Label title="FL Studio Metadata" text="Unavailable" />}
           <Label title="Latest File" text={project.latestFile.name} />
           <Label title="Version Count" text={String(project.files.length)} />
           <Label title="Audio Renders" text={String(project.audioFiles.length)} />

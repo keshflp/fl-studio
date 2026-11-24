@@ -1,6 +1,6 @@
 import { List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
-import { formatFromExtension, parseAudioFile } from "../lib/audio-metadata.js";
+import { formatFromExtension, readAudioMetadata } from "../lib/audio-metadata.js";
 import type { AudioFile } from "../lib/audio-scanner.js";
 
 function formatDuration(seconds: number): string {
@@ -9,7 +9,8 @@ function formatDuration(seconds: number): string {
 }
 
 export function AudioDetail({ file }: { file: AudioFile }) {
-  const { data: metadata, isLoading } = usePromise(parseAudioFile, [file.path]);
+  const { data, isLoading } = usePromise(readAudioMetadata, [file.path]);
+  const metadata = data?.status === "ok" ? data.metadata : undefined;
   const Label = List.Item.Detail.Metadata.Label;
   const channels = metadata?.channels;
   const fields = [
@@ -30,7 +31,8 @@ export function AudioDetail({ file }: { file: AudioFile }) {
       isLoading={isLoading}
       metadata={
         <List.Item.Detail.Metadata>
-          {metadata === null && <Label title="Audio Metadata" text="Unavailable" />}
+          {data?.status === "dataless" && <Label title="Audio Metadata" text="Not downloaded" />}
+          {data?.status === "unavailable" && <Label title="Audio Metadata" text="Unavailable" />}
           {fields.map(([title, text]) => text && <Label key={title} title={title} text={text} />)}
         </List.Item.Detail.Metadata>
       }

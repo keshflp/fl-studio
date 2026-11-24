@@ -10,8 +10,10 @@ import { setImmediate, setTimeout } from "node:timers/promises";
 import "./ts-resolve.mjs";
 
 const [
+  { readAudioMetadata },
   { buildPreviewCommand, canPreview, shouldKill, startPreview, stopPreview },
   { createBackupBundle, foreignLocationCount, isForeignPath, mergeBundles, parseBackupBundle },
+  { readFlpMetadata },
   {
     MACOS_ACCESS_DENIED_MESSAGE,
     accessDeniedMessage,
@@ -26,8 +28,10 @@ const [
   { filterAndSortProjects, scoreTokenAgainstText },
   { createZip },
 ] = await Promise.all([
+  import("../src/lib/audio-metadata.ts"),
   import("../src/lib/audio-player.ts"),
   import("../src/lib/backup-bundle.ts"),
+  import("../src/lib/flp-parser.ts"),
   import("../src/lib/paths.ts"),
   import("../src/lib/project-package.ts"),
   import("../src/lib/project-records.ts"),
@@ -298,6 +302,137 @@ async function temporaryDirectory(t) {
   const directory = await fs.mkdtemp(join(tmpdir(), "fl-studio-round-6-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   return directory;
+}
+
+function mockFilesystemMethod(t, method, implementation) {
+  const mock = t.mock.method(fs, method, implementation);
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return mock;
+}
+
+test("recognizes only non-empty macOS files with exactly zero allocated blocks as dataless", async () => {
+  const { isDataless } = await import("../src/lib/dataless.ts");
+  assert.equal(isDataless({ size: 100, blocks: 0 }, "darwin"), true);
+  assert.equal(isDataless({ size: 0, blocks: 0 }, "darwin"), false);
+  for (const blocks of [1, undefined, null]) {
+    assert.equal(isDataless({ size: 100, blocks }, "darwin"), false);
+  }
+  for (const platform of ["win32", "linux"]) {
+    assert.equal(isDataless({ size: 100, blocks: 0 }, platform), false);
+  }
+});
+
+const flpHeader = Buffer.alloc(22);
+flpHeader.write("FLhd", 0);
+flpHeader.writeUInt32LE(6, 4);
+flpHeader.writeUInt16LE(2, 10);
+flpHeader.writeUInt16LE(96, 12);
+flpHeader.write("FLdt", 14);
+
+const mp3Frame = Buffer.alloc(417);
+Buffer.from([0xff, 0xfb, 0x90, 0x00]).copy(mp3Frame);
+
+for (const [name, readMetadata, bytes, metadata] of [
+  ["beat.flp", readFlpMetadata, flpHeader, { channelCount: 2, ppq: 96 }],
+  [
+    "render.mp3",
+    readAudioMetadata,
+    mp3Frame,
+    { format: "mp3", sampleRate: 44_100, channels: 2, bitrateKbps: 128, durationSeconds: 417 / 16_000 },
+  ],
+]) {
+  test(`checks ${name} for dataless storage before opening it on macOS`, async (t) => {
+    const statMock = mockFilesystemMethod(t, "stat", async () => ({
+      size: bytes.length,
+      blocks: 0,
+      isFile: () => true,
+    }));
+    const openMock = mockFilesystemMethod(t, "open", async () => assert.fail("Opened a dataless file"));
+
+    assert.deepEqual(await readMetadata(name, { platform: "darwin" }), { status: "dataless" });
+    assert.deepEqual(statMock.mock.calls.map(({ arguments: args }) => args), [[name]]);
+    assert.equal(openMock.mock.callCount(), 0);
+  });
+
+  test(`reports missing, non-file, and invalid ${name} as unavailable`, async (t) => {
+    const directory = await temporaryDirectory(t);
+    const path = join(directory, name);
+    const { open } = fs;
+    const openMock = mockFilesystemMethod(t, "open", open);
+
+    assert.deepEqual(await readMetadata(path, { platform: "darwin" }), { status: "unavailable" });
+    await fs.mkdir(path);
+    assert.deepEqual(await readMetadata(path, { platform: "darwin" }), { status: "unavailable" });
+    assert.equal(openMock.mock.callCount(), 0);
+
+    await fs.rmdir(path);
+    await fs.writeFile(path, "invalid");
+    assert.deepEqual(await readMetadata(path, { platform: "win32" }), { status: "unavailable" });
+  });
+
+  test(`reads local ${name} on macOS and ignores zero blocks on Windows`, async (t) => {
+    const directory = await temporaryDirectory(t);
+    const path = join(directory, name);
+    await fs.writeFile(path, bytes);
+
+    const calls = [];
+    const { open, stat } = fs;
+    let blocks = 1;
+    mockFilesystemMethod(t, "stat", async (...args) => {
+      calls.push(["stat", ...args]);
+      return Object.assign(await stat(...args), { blocks });
+    });
+    mockFilesystemMethod(t, "open", (...args) => {
+      calls.push(["open", ...args]);
+      return open(...args);
+    });
+
+    assert.deepEqual(await readMetadata(path, { platform: "darwin" }), { status: "ok", metadata });
+    blocks = 0;
+    assert.deepEqual(await readMetadata(path, { platform: "win32" }), { status: "ok", metadata });
+    assert.deepEqual(calls, [
+      ["stat", path],
+      ["open", path, "r"],
+      ["stat", path],
+      ["open", path, "r"],
+    ]);
+  });
+}
+
+for (const [kind, mode, datalessName, names] of [
+  ["folder", "latest", "render.wav", ["beat.flp", "render.wav"]],
+  ["folder", "full", "stems/render.wav", ["beat.flp", "stems/render.wav"]],
+  ["file", "latest", "beat.flp", ["beat.flp"]],
+]) {
+  test(`guards ${kind} ${mode} packages against dataless entries on macOS`, async (t) => {
+    const directory = await temporaryDirectory(t);
+    await fs.mkdir(join(directory, "stems"));
+    const entries = names.map((name) => ({ sourcePath: join(directory, name), name }));
+    await Promise.all(entries.map(({ sourcePath }) => fs.writeFile(sourcePath, "sample")));
+
+    const latestFile = { path: join(directory, "beat.flp"), name: "beat.flp" };
+    const project = { kind, path: kind === "file" ? latestFile.path : directory, latestFile };
+    const datalessPath = join(directory, datalessName);
+    const { lstat } = fs;
+    let dataless = true;
+    mockFilesystemMethod(t, "lstat", async (path) => {
+      const stats = await lstat(path);
+      return Object.assign(stats, { blocks: dataless && path === datalessPath ? 0 : 1 });
+    });
+    const openMock = mockFilesystemMethod(t, "open", async () => assert.fail("Opened an entry during collection"));
+
+    await assert.rejects(collectPackageEntries(project, mode, { platform: "darwin" }), {
+      message: "Download the project in Finder first.",
+    });
+    assert.deepEqual(await collectPackageEntries(project, mode, { platform: "win32" }), entries);
+    dataless = false;
+    assert.deepEqual(await collectPackageEntries(project, mode, { platform: "darwin" }), entries);
+    assert.equal(openMock.mock.callCount(), 0);
+  });
 }
 
 test("identifies macOS metadata by filename", () => {

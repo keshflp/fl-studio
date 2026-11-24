@@ -1,6 +1,7 @@
 import { lstat, mkdir, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isDataless } from "./dataless.js";
 import { GLOBAL_IGNORED_FOLDERS, listAudioFiles, listFlpFiles, type DiscoveredProject } from "./project-scanner.js";
 import { createZip, type ZipEntry } from "./zip.js";
 
@@ -15,7 +16,7 @@ export function isIgnoredPackageFile(name: string): boolean {
   return name === ".DS_Store" || name.startsWith("._") || name === "Icon\r";
 }
 
-export async function collectPackageEntries(project: DiscoveredProject, mode: PackageMode): Promise<ZipEntry[]> {
+async function listPackageEntries(project: DiscoveredProject, mode: PackageMode): Promise<ZipEntry[]> {
   if (project.kind === "file") return [{ sourcePath: project.latestFile.path, name: project.latestFile.name }];
   if (mode === "latest") {
     const [versions, audio] = await Promise.all([listFlpFiles(project.path), listAudioFiles(project.path)]);
@@ -36,6 +37,19 @@ export async function collectPackageEntries(project: DiscoveredProject, mode: Pa
   }
   await walk(project.path, "");
   if (entries.length === 0) throw new Error("There are no files in this project folder.");
+  return entries;
+}
+
+export async function collectPackageEntries(
+  project: DiscoveredProject,
+  mode: PackageMode,
+  { platform = process.platform }: { platform?: NodeJS.Platform } = {},
+): Promise<ZipEntry[]> {
+  const entries = await listPackageEntries(project, mode);
+  for (const { sourcePath } of entries) {
+    const info = await lstat(sourcePath);
+    if (isDataless(info, platform)) throw new Error("Download the project in Finder first.");
+  }
   return entries;
 }
 

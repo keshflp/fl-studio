@@ -1,5 +1,6 @@
 import { isUtf8 } from "node:buffer";
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
+import { isDataless } from "./dataless.js";
 
 const MAX_READ_BYTES = 512 * 1024;
 const TEXT_EVENTS = {
@@ -19,6 +20,9 @@ export type FlpMetadata = {
   ppq?: number;
   channelCount?: number;
 };
+
+export type FlpReadResult =
+  { status: "ok"; metadata: FlpMetadata } | { status: "dataless" } | { status: "unavailable" };
 
 function cleanText(value: string): string {
   return value.replace(/[\s\0]+$/u, "").trimStart();
@@ -106,25 +110,35 @@ function parseFlp(buffer: Buffer, fileSize: number): FlpMetadata | null {
   return metadata;
 }
 
-export async function parseFlpFile(filePath: string, maxBytes = MAX_READ_BYTES): Promise<FlpMetadata | null> {
+export async function readFlpMetadata(
+  filePath: string,
+  { maxBytes = MAX_READ_BYTES, platform = process.platform }: { maxBytes?: number; platform?: NodeJS.Platform } = {},
+): Promise<FlpReadResult> {
   try {
+    const info = await stat(filePath);
+    if (!info.isFile()) return { status: "unavailable" };
+    if (isDataless(info, platform)) return { status: "dataless" };
+
     const file = await open(filePath, "r");
     try {
-      const info = await file.stat();
-      if (!info.isFile()) return null;
-
       const buffer = Buffer.alloc(Math.min(info.size, maxBytes, MAX_READ_BYTES));
       let offset = 0;
       while (offset < buffer.length) {
         const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
-        if (bytesRead === 0) return null;
+        if (bytesRead === 0) return { status: "unavailable" };
         offset += bytesRead;
       }
-      return parseFlp(buffer, info.size);
+      const metadata = parseFlp(buffer, info.size);
+      return metadata ? { status: "ok", metadata } : { status: "unavailable" };
     } finally {
       await file.close();
     }
   } catch {
-    return null;
+    return { status: "unavailable" };
   }
+}
+
+export async function parseFlpFile(filePath: string, maxBytes = MAX_READ_BYTES): Promise<FlpMetadata | null> {
+  const result = await readFlpMetadata(filePath, { maxBytes });
+  return result.status === "ok" ? result.metadata : null;
 }

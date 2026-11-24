@@ -29,8 +29,8 @@ Order matters. S0 is measurement only and comes first. Each slice keeps Windows 
 - [x] **S6 Cross-OS restore** (M6)
   - `src/lib/backup-bundle.ts`, `src/restore-data.tsx`, `src/manage-locations.tsx`, tests for both directions.
 
-- [ ] **S7 Dataless guard (gated on S0 / MAC-12)** (M7)
-  - Implement only if the premise was measured true. Otherwise tick this with "dropped: <measurement>".
+- [x] **S7 Dataless guard (gated on S0 / MAC-12)** (M7)
+  - FLP and audio metadata readers check block counts before opening files and show "Not downloaded" for dataless files on macOS. Both package modes and loose-file packages check all entries before ZIP creation and refuse dataless files with Finder guidance.
 
 - [ ] **S8 Docs** (M8)
   - README support matrix, macOS setup, permission note, preview formats per OS. Every native claim stays marked unverified. Update `docs/progress-2026-11-24.md`.
