@@ -1,5 +1,6 @@
 import { closeMainWindow, getPreferenceValues, open } from "@raycast/api";
 import { normalize } from "node:path";
+import { normalizePathForCompare } from "./lib/paths.js";
 import type { Location } from "./models/location.js";
 
 export { listAudioFiles, listFlpFiles, listProjectFolders, scanLocationSummary } from "./lib/fs-scan.js";
@@ -20,4 +21,14 @@ export function getProjectsLocation(): Location {
     path: normalize(getPreferenceValues<Preferences>().projectsFolder),
     icon: "fl-studio",
   };
+}
+
+export function getProjectLocations(primary: Location, saved: Location[]): Location[] {
+  const seen = new Set<string>();
+  return [primary, ...saved].filter((location) => {
+    const path = normalizePathForCompare(location.path);
+    if (seen.has(path)) return false;
+    seen.add(path);
+    return true;
+  });
 }

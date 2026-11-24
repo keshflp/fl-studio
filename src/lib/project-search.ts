@@ -1,0 +1,91 @@
+export type ProjectSortOrder = "newest" | "oldest" | "name";
+
+export type SearchableProject = {
+  name: string;
+  locationName: string;
+  files: { name: string }[];
+  extraTerms?: string[];
+};
+
+function isSubsequence(token: string, text: string): boolean {
+  let offset = 0;
+  for (const char of token) {
+    const index = text.indexOf(char, offset);
+    if (index === -1) return false;
+    offset = index + char.length;
+  }
+  return true;
+}
+
+// A threshold of one only needs to examine the first mismatch and the remaining suffix.
+function withinOneEdit(a: string, b: string): boolean {
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (longer.length - shorter.length > 1) return false;
+
+  let mismatch = 0;
+  while (mismatch < shorter.length && shorter[mismatch] === longer[mismatch]) mismatch++;
+  if (shorter.length !== longer.length) {
+    return shorter.slice(mismatch) === longer.slice(mismatch + 1);
+  }
+
+  return (
+    shorter.slice(mismatch + 1) === longer.slice(mismatch + 1) ||
+    (shorter[mismatch] === longer[mismatch + 1] &&
+      shorter[mismatch + 1] === longer[mismatch] &&
+      shorter.slice(mismatch + 2) === longer.slice(mismatch + 2))
+  );
+}
+
+function hasTypoMatch(token: string, word: string): boolean {
+  for (const size of [token.length - 1, token.length, token.length + 1]) {
+    for (let start = 0; start + size <= word.length; start++) {
+      if (withinOneEdit(token, word.slice(start, start + size))) return true;
+    }
+  }
+  return false;
+}
+
+function score(token: string, text: string): number {
+  if (!token) return 0;
+  if (token === text) return 1000;
+  const words = text.split(/[\s_.-]+/u);
+  if (words.some((word) => word.startsWith(token))) return 800;
+  if (text.includes(token)) return 600;
+  if (isSubsequence(token, text)) return 300;
+  if (token.length >= 4 && words.some((word) => hasTypoMatch(token, word))) return 150;
+  return 0;
+}
+
+export function scoreTokenAgainstText(token: string, text: string): number {
+  return score(token.toLowerCase(), text.toLowerCase());
+}
+
+export function filterAndSortProjects<T extends SearchableProject & { modifiedAt: number }>(
+  projects: T[],
+  query: string,
+  sortOrder: ProjectSortOrder,
+): T[] {
+  const tokens = query.toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  const compare = (a: T, b: T) => {
+    const byName = a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en");
+    const newestFirst = b.modifiedAt - a.modifiedAt;
+    if (sortOrder === "name") return byName || newestFirst;
+    return (sortOrder === "oldest" ? -newestFirst : newestFirst) || byName;
+  };
+  if (tokens.length === 0) return projects.toSorted(compare);
+
+  const matches = [];
+  for (const project of projects) {
+    const fields = [
+      project.name,
+      ...project.files.map(({ name }) => name),
+      project.locationName,
+      ...(project.extraTerms ?? []),
+    ].map((field) => field.toLowerCase());
+    const scores = tokens.map((token) => fields.reduce((best, field) => Math.max(best, score(token, field)), 0));
+    if (scores.every((value) => value > 0)) {
+      matches.push({ project, score: scores.reduce((total, value) => total + value, 0) });
+    }
+  }
+  return matches.sort((a, b) => b.score - a.score || compare(a.project, b.project)).map(({ project }) => project);
+}

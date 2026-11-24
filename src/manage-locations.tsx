@@ -18,6 +18,7 @@ import { useLocations } from "./hooks/use-locations.js";
 import { PRIMARY_IGNORED_FOLDERS, scanLocationSummary } from "./lib/fs-scan.js";
 import { getLocationIconLabel, resolveLocationIcon } from "./lib/location-icons.js";
 import type { PathHealth } from "./lib/paths.js";
+import { DEFAULT_PROJECT_SCAN_DEPTH } from "./lib/project-scanner.js";
 import type { Location } from "./models/location.js";
 import { errorMessage, getProjectsLocation } from "./utils.js";
 
@@ -88,6 +89,7 @@ function LocationListItem({
   const { data, isLoading, error, revalidate } = usePromise(scanLocationSummary, [
     location.path,
     isPrimary ? PRIMARY_IGNORED_FOLDERS : undefined,
+    DEFAULT_PROJECT_SCAN_DEPTH,
   ]);
   const summary = isLoading || error ? undefined : data;
   const health = summary?.health;

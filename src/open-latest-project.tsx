@@ -1,24 +1,33 @@
-import { openExtensionPreferences, showToast, Toast } from "@raycast/api";
-import { errorMessage, getProjectsLocation, listFlpFiles, listProjectFolders, openProject } from "./utils.js";
+import { openExtensionPreferences, showHUD, showToast, Toast } from "@raycast/api";
+import { parseFlpFile } from "./lib/flp-parser.js";
+import { scanAllLocationsProjects } from "./lib/project-scanner.js";
+import { filterAndSortProjects } from "./lib/project-search.js";
+import { loadLocations } from "./repositories/locations.js";
+import { errorMessage, getProjectLocations, getProjectsLocation, openProject } from "./utils.js";
 
 export default async function Command() {
   try {
-    const projectsPath = getProjectsLocation().path;
-
-    const [rootFiles, folders] = await Promise.all([
-      listFlpFiles(projectsPath),
-      listProjectFolders(projectsPath, ["Backup", "Templates", "Project bones"]),
-    ]);
-
-    const latest = [...rootFiles, ...folders.flatMap((folder) => folder.files)].toSorted(
-      (a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name),
-    )[0];
+    const primary = getProjectsLocation();
+    const saved = (await loadLocations().catch(() => undefined)) ?? [];
+    const scans = await scanAllLocationsProjects(getProjectLocations(primary, saved), primary.id);
+    const [latest] = filterAndSortProjects(
+      scans.flatMap(({ projects }) => projects),
+      "",
+      "newest",
+    );
 
     if (!latest) {
-      throw new Error("No FLP files found in your Projects folder.");
+      const message = scans.some(({ health }) => health.status === "available")
+        ? "No .flp files found in your available project locations."
+        : "None of your project locations could be scanned.";
+      throw new Error(message);
     }
 
-    await openProject(latest.path);
+    const metadata = await parseFlpFile(latest.latestFile.path);
+    await openProject(latest.latestFile.path);
+    await showHUD(
+      metadata?.bpm === undefined ? `Opened ${latest.name}` : `Opened ${latest.name} (${metadata.bpm} BPM)`,
+    );
   } catch (error) {
     await showToast({
       style: Toast.Style.Failure,
