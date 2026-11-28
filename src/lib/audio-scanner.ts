@@ -6,7 +6,18 @@ import { AUDIO_FILE_EXTENSIONS, GLOBAL_IGNORED_FOLDERS } from "./project-scanner
 
 export const AUDIO_SCAN_DEPTH = 6;
 export const AUDIO_SCAN_CAP = 5000;
-export const PRIMARY_AUDIO_IGNORED_FOLDERS = ["Backup", "Templates", "Project bones"] as const;
+const GLOBAL_AUDIO_IGNORED_FOLDERS = new Set(GLOBAL_IGNORED_FOLDERS.map((name) => name.toLowerCase()));
+const FL_STUDIO_AUDIO_IGNORED_FOLDERS = new Set([
+  ...GLOBAL_AUDIO_IGNORED_FOLDERS,
+  "audio",
+  "renders",
+  "samples",
+  "recorded",
+  "sliced audio",
+  "backup",
+  "templates",
+  "project bones",
+]);
 
 export type AudioFile = {
   id: string;
@@ -34,9 +45,6 @@ export async function scanLocationAudio(
   const files: AudioFile[] = [];
   if (health.status !== "available") return { location, health, files, truncated: false };
 
-  const ignored = new Set(
-    [...GLOBAL_IGNORED_FOLDERS, ...(isPrimary ? PRIMARY_AUDIO_IGNORED_FOLDERS : [])].map((name) => name.toLowerCase()),
-  );
   const canonicalRoot = await realpath(location.path).catch(() => location.path);
   const queue: Directory[] = [{ path: location.path, canonicalPath: canonicalRoot, depth: 0 }];
 
@@ -59,6 +67,8 @@ export async function scanLocationAudio(
 
     const hasProject = entries.some((entry) => entry.isFile() && extname(entry.name).toLowerCase() === ".flp");
     const projectFolder = hasProject ? directory.path : directory.projectFolder;
+    const ignored =
+      isPrimary || projectFolder !== undefined ? FL_STUDIO_AUDIO_IGNORED_FOLDERS : GLOBAL_AUDIO_IGNORED_FOLDERS;
     for (const entry of entries) {
       if (entry.isDirectory() && directory.depth < maxDepth && !ignored.has(entry.name.toLowerCase())) {
         queue.push({

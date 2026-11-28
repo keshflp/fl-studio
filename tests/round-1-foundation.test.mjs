@@ -105,7 +105,7 @@ test("counts loose projects, immediate project folders, and direct audio", async
   );
   assert.equal(folders[0].files.length, 2);
   assert.equal(folders[0].latestFile.path, newest);
-  assert.deepEqual(await scanLocationSummary(directory, PRIMARY_IGNORED_FOLDERS), {
+  assert.deepEqual(await scanLocationSummary(directory, { isPrimary: true }), {
     health: { status: "available" },
     projectCount: 2,
     audioCount: 2,

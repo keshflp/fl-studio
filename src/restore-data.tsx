@@ -31,10 +31,6 @@ function RestoreForm({ defaultPath, defaultPathError }: { defaultPath?: string; 
   });
   const bundle = path && !isLoading && !error && data?.path === path ? data.bundle : undefined;
   const foreignCount = bundle ? foreignLocationCount(bundle.locations, process.platform) : 0;
-  const foreignLocationWarning =
-    foreignCount > 0
-      ? `\n\n${foreignCount} ${foreignCount === 1 ? "location was" : "locations were"} saved on another OS. After restoring, edit ${foreignCount === 1 ? "its path" : "their paths"} in Manage Locations to reconnect tags and notes.`
-      : "";
 
   async function submit() {
     if (!bundle || restoring.current) return;
@@ -104,9 +100,14 @@ function RestoreForm({ defaultPath, defaultPathError }: { defaultPath?: string; 
       {bundle && (
         <Form.Description
           title="Backup Contents"
-          text={`Locations: ${bundle.locations.length}\nCollaborators: ${bundle.collaborators.length}\nProject records: ${bundle.projectRecords.length}${foreignLocationWarning}`}
+          text={`Locations: ${bundle.locations.length} · Collaborators: ${bundle.collaborators.length} · Project records: ${bundle.projectRecords.length}`}
         />
       )}
+      {foreignCount > 0 ? (
+        <Form.Description
+          text={`${foreignCount} ${foreignCount === 1 ? "location was" : "locations were"} saved on another OS. After restoring, edit ${foreignCount === 1 ? "its path" : "their paths"} in Manage Locations to reconnect tags and notes.`}
+        />
+      ) : null}
       <Form.Dropdown
         id="mode"
         title="Mode"

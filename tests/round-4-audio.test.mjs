@@ -12,14 +12,12 @@ const [
   { AUDIO_SCAN_CAP, AUDIO_SCAN_DEPTH, scanAllLocationsAudio, scanLocationAudio },
   { scanLocationSummary },
   { normalizePathForCompare },
-  { PRIMARY_PROJECT_IGNORED_FOLDERS },
 ] = await Promise.all([
   import("../src/lib/audio-metadata.ts"),
   import("../src/lib/audio-player.ts"),
   import("../src/lib/audio-scanner.ts"),
   import("../src/lib/fs-scan.ts"),
   import("../src/lib/paths.ts"),
-  import("../src/lib/project-scanner.ts"),
 ]);
 
 async function temporaryDirectory(t) {
@@ -282,14 +280,8 @@ test("scans root through depth six, applies the right ignores, and finds the clo
   assert.equal(AUDIO_SCAN_DEPTH, 6);
   assert.deepEqual(primary.health, { status: "available" });
   assert.equal(primary.truncated, false);
-  assert.deepEqual(primary.files.map(({ name }) => name).sort(), [
-    "at-depth.wma",
-    "on-root.WAV",
-    "recorded.wav",
-    "slice.aiff",
-    "version.mp3",
-    "vocals.mp3",
-  ]);
+  const expectedNames = ["at-depth.wma", "on-root.WAV", "version.mp3", "vocals.mp3"];
+  assert.deepEqual(primary.files.map(({ name }) => name).sort(), expectedNames);
   const byName = new Map(primary.files.map((file) => [file.name, file]));
   const rootAudio = byName.get("on-root.WAV");
   assert.equal(rootAudio.id, normalizePathForCompare(join(await fs.realpath(root), "on-root.WAV")));
@@ -303,24 +295,58 @@ test("scans root through depth six, applies the right ignores, and finds the clo
   assert.equal(byName.get("version.mp3").projectName, "Version");
 
   const saved = await scanLocationAudio(target);
-  assert.deepEqual(saved.files.map(({ name }) => name).sort(), [
-    "at-depth.wma",
-    "backup.aac",
-    "bones.mp3",
-    "on-root.WAV",
-    "recorded.wav",
-    "slice.aiff",
-    "template.ogg",
-    "version.mp3",
-    "vocals.mp3",
-  ]);
+  assert.deepEqual(saved.files.map(({ name }) => name).sort(), expectedNames);
   const shallow = await scanLocationAudio(target, { maxDepth: 0 });
   assert.deepEqual(
     shallow.files.map(({ name }) => name),
     ["on-root.WAV"],
   );
-  const summary = await scanLocationSummary(root, PRIMARY_PROJECT_IGNORED_FOLDERS, 1);
+  const summary = await scanLocationSummary(root, { isPrimary: true, maxDepth: 1 });
   assert.equal(summary.audioCount, primary.files.length);
+});
+
+const mixedCaseSystemFolders = ["aUDio", "RENDERS", "sAMPLes", "rECORDED", "sliced AUDIO", "BACKUP", "tEMPLATES", "PROJECT Bones"];
+
+test("skips FL Studio system folders throughout a primary location without a root FLP", async (t) => {
+  const root = await temporaryDirectory(t);
+  await createFiles(root, [
+    ...mixedCaseSystemFolders.map((name) => `Collection/${name}/internal.wav`),
+    "Collection/Session/Beat.flp",
+    "Collection/Session/MyTrack.mp3",
+    "Collection/Session/MyTrack.wav",
+  ]);
+
+  const target = location("primary", root);
+  const [scan] = await scanAllLocationsAudio([target], target.id);
+  assert.deepEqual(scan.files.map(({ name }) => name).sort(), ["MyTrack.mp3", "MyTrack.wav"]);
+  const summary = await scanLocationSummary(root, { isPrimary: true, maxDepth: 3 });
+  assert.equal(summary.audioCount, scan.files.length);
+});
+
+test("skips system folders under a discovered secondary project and keeps standalone audio", async (t) => {
+  const root = await temporaryDirectory(t);
+  const project = join(root, "Session");
+  await createFiles(root, [
+    ...mixedCaseSystemFolders.map((name) => `Session/${name}/internal.wav`),
+    "Session/Exports/Audio/internal.wav",
+    "Session/Beat.FLP",
+    "Session/MyTrack.mp3",
+    "Session/MyTrack.wav",
+    "Renders/Standalone.wav",
+  ]);
+
+  const standalone = join(root, "Renders");
+  const standaloneScan = await scanLocationAudio(location("standalone", standalone));
+  assert.deepEqual(standaloneScan.files.map(({ name }) => name), ["Standalone.wav"]);
+  assert.equal(standaloneScan.files[0].projectFolder, undefined);
+
+  const [scan] = await scanAllLocationsAudio([location("saved", root)], "primary");
+  assert.deepEqual(
+    scan.files.map(({ name, projectFolder }) => [name, projectFolder]).sort(),
+    [["MyTrack.mp3", project], ["MyTrack.wav", project], ["Standalone.wav", undefined]],
+  );
+  const summary = await scanLocationSummary(root, { maxDepth: 3 });
+  assert.equal(summary.audioCount, scan.files.length);
 });
 
 test("deduplicates primary and overlapping roots while reporting unavailable locations", async (t) => {

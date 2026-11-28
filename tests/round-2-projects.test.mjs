@@ -8,7 +8,7 @@ import "./ts-resolve.mjs";
 
 const [
   { parseFlpBuffer, parseFlpFile },
-  { DEFAULT_PROJECT_SCAN_DEPTH, PRIMARY_PROJECT_IGNORED_FOLDERS, scanLocationProjects, scanAllLocationsProjects },
+  { DEFAULT_PROJECT_SCAN_DEPTH, scanLocationProjects, scanAllLocationsProjects },
   { scanLocationSummary },
   { normalizePathForCompare },
   { scoreTokenAgainstText, filterAndSortProjects },
@@ -225,7 +225,7 @@ test("discovers loose and nested projects to the depth limit, with sorted versio
     shallow.projects.map(({ name }) => name),
     ["Loose"],
   );
-  const summary = await scanLocationSummary(root, PRIMARY_PROJECT_IGNORED_FOLDERS, DEFAULT_PROJECT_SCAN_DEPTH);
+  const summary = await scanLocationSummary(root, { isPrimary: true, maxDepth: DEFAULT_PROJECT_SCAN_DEPTH });
   assert.deepEqual(summary, { health: scan.health, projectCount: 3, audioCount: 4 });
 });
 

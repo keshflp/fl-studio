@@ -1,6 +1,6 @@
-import { PRIMARY_AUDIO_IGNORED_FOLDERS, scanLocationAudio } from "./audio-scanner.js";
+import { scanLocationAudio } from "./audio-scanner.js";
 import { getPathHealth, type PathHealth } from "./paths.js";
-import { discoverProjectFiles, GLOBAL_IGNORED_FOLDERS } from "./project-scanner.js";
+import { discoverProjectFiles, GLOBAL_IGNORED_FOLDERS, PRIMARY_PROJECT_IGNORED_FOLDERS } from "./project-scanner.js";
 
 export {
   AUDIO_FILE_EXTENSIONS,
@@ -31,17 +31,17 @@ type LocationSummary =
 // Calls without a project depth retain the original shallow summary. Manage Locations supplies its depth.
 export async function scanLocationSummary(
   directory: string,
-  ignoreFolders: readonly string[] = [],
-  maxDepth?: number,
+  { isPrimary = false, maxDepth }: { isPrimary?: boolean; maxDepth?: number } = {},
 ): Promise<LocationSummary> {
-  const ignored = new Set(ignoreFolders.map((name) => name.toLowerCase()));
-  const isPrimary = PRIMARY_AUDIO_IGNORED_FOLDERS.every((name) => ignored.has(name.toLowerCase()));
   const location = { id: directory, name: directory, path: directory };
   const audio = await scanLocationAudio(location, { isPrimary, maxDepth: maxDepth === undefined ? 0 : undefined });
   if (audio.health.status !== "available") return { health: audio.health, projectCount: null, audioCount: null };
 
   try {
-    const scan = await discoverProjectFiles(directory, maxDepth ?? 1, [...GLOBAL_IGNORED_FOLDERS, ...ignoreFolders]);
+    const ignored = isPrimary
+      ? [...GLOBAL_IGNORED_FOLDERS, ...PRIMARY_PROJECT_IGNORED_FOLDERS]
+      : GLOBAL_IGNORED_FOLDERS;
+    const scan = await discoverProjectFiles(directory, maxDepth ?? 1, ignored);
     return {
       health: audio.health,
       projectCount: scan.looseFiles.length + scan.folders.length,

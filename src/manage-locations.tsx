@@ -16,7 +16,7 @@ import { usePromise } from "@raycast/utils";
 import { LocationForm } from "./components/location-form.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { isForeignPath } from "./lib/backup-bundle.js";
-import { PRIMARY_IGNORED_FOLDERS, scanLocationSummary } from "./lib/fs-scan.js";
+import { scanLocationSummary } from "./lib/fs-scan.js";
 import { getLocationIconLabel, resolveLocationIcon } from "./lib/location-icons.js";
 import type { PathHealth } from "./lib/paths.js";
 import { DEFAULT_PROJECT_SCAN_DEPTH } from "./lib/project-scanner.js";
@@ -90,7 +90,7 @@ function LocationListItem({
   const isForeign = !isPrimary && isForeignPath(location.path, process.platform);
   const { data, isLoading, error, revalidate } = usePromise(
     scanLocationSummary,
-    [location.path, isPrimary ? PRIMARY_IGNORED_FOLDERS : undefined, DEFAULT_PROJECT_SCAN_DEPTH],
+    [location.path, { isPrimary, maxDepth: DEFAULT_PROJECT_SCAN_DEPTH }],
     { execute: !isForeign },
   );
   const summary = isForeign || isLoading || error ? undefined : data;
