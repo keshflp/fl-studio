@@ -2,6 +2,8 @@ import {
   Action,
   ActionPanel,
   Clipboard,
+  getDefaultApplication,
+  getFrontmostApplication,
   Icon,
   Keyboard,
   List,
@@ -20,6 +22,7 @@ import { useLocations } from "../hooks/use-locations.js";
 import { canPreview } from "../lib/audio-player.js";
 import { playAudioPreview, stopAudioPreview } from "../lib/audio-preview-state.js";
 import { AUDIO_SCAN_CAP, scanAllLocationsAudio } from "../lib/audio-scanner.js";
+import { resolveLocationIcon } from "../lib/location-icons.js";
 import { listFlpFiles, type DiscoveredProject } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
 import type { Location } from "../models/location.js";
@@ -35,6 +38,7 @@ const ALL_LOCATIONS = "all";
 const IS_WINDOWS = process.platform === "win32";
 const IS_MAC = process.platform === "darwin";
 const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
+const ALT_MODIFIER = IS_WINDOWS ? "alt" : "opt";
 
 type AudioBrowserProps = {
   scopeProject?: Pick<DiscoveredProject, "id" | "name" | "path" | "kind">;
@@ -47,6 +51,14 @@ async function runFileAction(action: () => Promise<void>, failure: string, succe
   } catch (error) {
     await showToast({ style: Toast.Style.Failure, title: failure, message: errorMessage(error) });
   }
+}
+
+async function safeGetFrontmostApplication() {
+  return getFrontmostApplication().catch(() => undefined);
+}
+
+async function safeGetDefaultApplication(path: string) {
+  return getDefaultApplication(path).catch(() => undefined);
 }
 
 // Look up versions at action time so the newest saved FLP can open after a rescan or a new save.
@@ -65,6 +77,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
     isLoading: isResolvingPrimary,
     revalidate: revalidatePrimary,
   } = usePromise(resolvePrimaryLocation, [], { execute: !isScoped });
+  const { data: frontmostApp } = usePromise(safeGetFrontmostApplication);
   const [searchText, setSearchText] = useState("");
   const [filter, setFilter] = useState(ALL_LOCATIONS);
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
@@ -123,6 +136,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
   const selectedFile = selectedWarning
     ? undefined
     : (visibleFiles.find(({ id }) => id === selectedItemId) ?? visibleFiles[0]);
+
+  const { data: defaultApp } = usePromise(safeGetDefaultApplication, [selectedFile?.path ?? ""], {
+    execute: Boolean(selectedFile?.path),
+  });
 
   const isLoading = (!isScoped && (isLoadingLocations || isResolvingPrimary)) || isScanning;
   const scanError = (!isScoped ? loadError : undefined) ?? error;
@@ -183,6 +200,8 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
   );
 
   const showDropdown = !isScoped || formats.length > 0;
+  const pasteTitle = frontmostApp ? `Paste to ${frontmostApp.name}` : "Paste in Active App";
+  const pasteIcon = frontmostApp ? { fileIcon: frontmostApp.path } : Icon.Clipboard;
 
   return (
     <List
@@ -201,8 +220,13 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
             <List.Dropdown.Item title={isScoped ? "All Formats" : "All Locations"} value={ALL_LOCATIONS} />
             {!isScoped && audioLocations.length > 0 && (
               <List.Dropdown.Section title="Locations">
-                {audioLocations.map(({ id, name }) => (
-                  <List.Dropdown.Item key={id} title={name} value={`location:${id}`} />
+                {audioLocations.map((location) => (
+                  <List.Dropdown.Item
+                    key={location.id}
+                    title={location.name}
+                    icon={resolveLocationIcon(location)}
+                    value={`location:${location.id}`}
+                  />
                 ))}
               </List.Dropdown.Section>
             )}
@@ -230,7 +254,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
             <ActionPanel>
               {scopeProject?.kind === "folder" && (
                 <Action.Push
-                  title="Browse Project Contents"
+                  title="Open Folder"
                   icon={Icon.Folder}
                   target={<ProjectContents directory={scopeProject.path} title={scopeProject.name} />}
                 />
@@ -271,6 +295,12 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
               )}
               {files.map((file) => {
                 const { projectFolder } = file;
+                const resolvedDefaultApp = file.id === selectedFile?.id ? defaultApp : undefined;
+                const openDefaultTitle = resolvedDefaultApp
+                  ? `Open in ${resolvedDefaultApp.name}`
+                  : "Open in Default App";
+                const openDefaultIcon = resolvedDefaultApp ? { fileIcon: resolvedDefaultApp.path } : Icon.AppWindow;
+
                 return (
                   <List.Item
                     key={file.id}
@@ -288,18 +318,41 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                     actions={
                       <ActionPanel>
                         <ActionPanel.Section>
+                          <Action.Paste title={pasteTitle} icon={pasteIcon} content={{ file: file.path }} />
+                          <Action.CopyToClipboard title="Copy to Clipboard" content={{ file: file.path }} />
                           <Action
-                            title="Copy File"
-                            icon={Icon.Clipboard}
+                            title="Paste and Keep Window Open"
+                            icon={pasteIcon}
+                            shortcut={{ modifiers: [ALT_MODIFIER], key: "return" }}
                             onAction={() =>
                               runFileAction(
-                                () => Clipboard.copy({ file: file.path }),
-                                "Could not copy file",
-                                "Copied file",
+                                () => Clipboard.paste({ file: file.path }),
+                                "Could not paste file",
+                                frontmostApp ? `Pasted to ${frontmostApp.name}` : "Pasted file",
                               )
                             }
                           />
-                          <Action.Open title="Open in Default App" target={file.path} />
+                        </ActionPanel.Section>
+                        <ActionPanel.Section title="File">
+                          <Action.Open
+                            title={openDefaultTitle}
+                            icon={openDefaultIcon}
+                            target={file.path}
+                            shortcut={Keyboard.Shortcut.Common.Open}
+                          />
+                          <Action.OpenWith path={file.path} shortcut={Keyboard.Shortcut.Common.OpenWith} />
+                          <Action.ShowInFinder
+                            path={file.path}
+                            title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
+                            shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
+                          />
+                          <Action.CopyToClipboard
+                            title="Copy Path"
+                            content={file.path}
+                            shortcut={Keyboard.Shortcut.Common.CopyPath}
+                          />
+                        </ActionPanel.Section>
+                        <ActionPanel.Section title="Preview & Project">
                           {IS_MAC && <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />}
                           {IS_WINDOWS && canPreview(file.extension, process.platform) && (
                             <>
@@ -324,39 +377,34 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                               />
                             </>
                           )}
-                          {projectFolder && (
-                            <Action
-                              title="Open Project"
-                              icon="fl-studio.png"
-                              onAction={() =>
-                                runFileAction(() => openNewestProject(projectFolder), "Could not open project")
-                              }
-                            />
-                          )}
                           {projectFolder && !isScoped && (
                             <Action.Push
                               title="Go to Project"
-                              icon={Icon.ArrowRightCircle}
+                              icon="fl-studio.png"
+                              shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
                               target={
                                 <ProjectBrowser initialSelectedProjectPath={projectFolder} initialShowingDetail />
                               }
                             />
                           )}
+                          {projectFolder && (
+                            <Action
+                              title="Open Project"
+                              icon="fl-studio.png"
+                              shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "g" }}
+                              onAction={() =>
+                                runFileAction(() => openNewestProject(projectFolder), "Could not open project")
+                              }
+                            />
+                          )}
+                        </ActionPanel.Section>
+                        <ActionPanel.Section title="View">
                           <Action
                             title={isShowingDetail ? "Hide Details" : "Show Details"}
                             icon={Icon.Sidebar}
                             shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "d" }}
                             onAction={() => setIsShowingDetail((showing) => !showing)}
                           />
-                        </ActionPanel.Section>
-                        <ActionPanel.Section title="File">
-                          <Action.ShowInFinder
-                            path={file.path}
-                            title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
-                          />
-                          <Action.CopyToClipboard title="Copy Path" content={file.path} />
-                        </ActionPanel.Section>
-                        <ActionPanel.Section title="View & Locations">
                           <SortSubmenu sort={sort} onChange={setSort} />
                           {!isScoped && manageLocations}
                           {refresh}

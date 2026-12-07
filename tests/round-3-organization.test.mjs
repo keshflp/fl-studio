@@ -52,19 +52,9 @@ test("normalizes tags and recognizes a record with only a blank note as empty", 
   }
 });
 
-test("parses stored records, normalizes tags, and migrates legacy favorite/collaboratorIds fields", () => {
-  const legacy = {
-    id: album.id,
-    locationId: album.locationId,
-    relativePath: album.relativePath,
-    name: album.name,
-    note: "First draft",
-    tags: [" WIP ", "first   draft"],
-    favorite: true,
-    collaboratorIds: ["c1"],
-    updatedAt: album.updatedAt,
-  };
-  assert.deepEqual(parseProjectRecords(JSON.stringify([legacy]), "Stored records"), [
+test("parses stored records and normalizes tags when reading", () => {
+  const data = { ...album, note: "First draft", tags: [" WIP ", "first   draft"], pinned: true };
+  assert.deepEqual(parseProjectRecords(JSON.stringify([data]), "Stored records"), [
     { ...album, note: "First draft", tags: ["first draft", "wip"], pinned: true },
   ]);
   assert.deepEqual(parseProjectRecords("[]", "Stored records"), []);

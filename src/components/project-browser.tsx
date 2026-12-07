@@ -1,10 +1,19 @@
-import { Action, ActionPanel, Icon, Keyboard, List, openExtensionPreferences, showToast, Toast } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  Color,
+  Icon,
+  Keyboard,
+  List,
+  openExtensionPreferences,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { dirname } from "node:path";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioBrowser } from "./audio-browser.js";
 import { ManageLocations } from "./manage-locations.js";
-import { ManageTags } from "./manage-tags.js";
 import { ProjectContents } from "./project-contents.js";
 import { ProjectDetailsForm } from "./project-details-form.js";
 import { OpenProjectAction, ProjectVersions } from "./project-versions.js";
@@ -12,6 +21,7 @@ import { SortSubmenu } from "./sort-submenu.js";
 import { useLocations } from "../hooks/use-locations.js";
 import { useProjectRecords } from "../hooks/use-project-records.js";
 import { readFlpMetadata } from "../lib/flp-parser.js";
+import { resolveLocationIcon } from "../lib/location-icons.js";
 import { pathsEqual } from "../lib/paths.js";
 import { matchProjectRecords, upsertProjectRecord } from "../lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "../lib/project-scanner.js";
@@ -22,6 +32,8 @@ import { errorMessage, getProjectLocations, PRIMARY_LOCATION_ID, resolvePrimaryL
 const ALL_LOCATIONS = "all";
 const PINNED = "pinned";
 const EMPTY_VALUES: ProjectRecordValues = { tags: [], pinned: false };
+const IS_WINDOWS = process.platform === "win32";
+const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
 
 type ProjectBrowserProps = {
   initialSelectedProjectPath?: string;
@@ -92,6 +104,77 @@ function projectAccessories(project: ProjectView) {
 
 type UpdateValues = (current: ProjectRecordValues) => ProjectRecordValues;
 
+function ProjectTagsSubmenu({
+  project,
+  knownTags,
+  onUpdate,
+}: {
+  project: ProjectView;
+  knownTags: string[];
+  onUpdate: (update: UpdateValues) => Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const allTags = useMemo(() => normalizeTags([...knownTags, ...project.tags]), [knownTags, project.tags]);
+  const [normalizedQuery] = useMemo(() => normalizeTags([query]), [query]);
+  const filteredTags = useMemo(() => {
+    if (!normalizedQuery) return allTags;
+    return allTags.filter((tag) => tag.includes(normalizedQuery));
+  }, [allTags, normalizedQuery]);
+  const canCreate = Boolean(normalizedQuery) && !allTags.includes(normalizedQuery);
+
+  const quickUpdate = async (update: UpdateValues, toastTitle: string) => {
+    try {
+      await onUpdate(update);
+      await showToast({ style: Toast.Style.Success, title: toastTitle });
+    } catch (error) {
+      await showRecordError("Could not update tags", error);
+    }
+  };
+
+  return (
+    <ActionPanel.Submenu
+      title="Edit Tags"
+      icon={Icon.Tag}
+      shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "t" }}
+      filtering={false}
+      onSearchTextChange={setQuery}
+      onOpen={() => setQuery("")}
+    >
+      {filteredTags.map((tag) => {
+        const assigned = project.tags.includes(tag);
+        return (
+          <Action
+            key={tag}
+            title={tag}
+            icon={assigned ? { source: Icon.CheckCircle, tintColor: Color.Green } : Icon.Circle}
+            onAction={() =>
+              quickUpdate(
+                (current) => ({
+                  ...current,
+                  tags: assigned ? current.tags.filter((item) => item !== tag) : [...current.tags, tag],
+                }),
+                assigned ? `Removed "${tag}"` : `Assigned "${tag}"`,
+              )
+            }
+          />
+        );
+      })}
+      {canCreate && (
+        <Action
+          title={`Add "${normalizedQuery}"`}
+          icon={Icon.Plus}
+          onAction={() =>
+            quickUpdate(
+              (current) => ({ ...current, tags: [...current.tags, normalizedQuery] }),
+              `Added "${normalizedQuery}"`,
+            )
+          }
+        />
+      )}
+    </ActionPanel.Submenu>
+  );
+}
+
 function ProjectOrganizationActions({
   project,
   knownTags,
@@ -117,18 +200,7 @@ function ProjectOrganizationActions({
         shortcut={Keyboard.Shortcut.Common.Pin}
         onAction={() => quickUpdate((current) => ({ ...current, pinned: !current.pinned }))}
       />
-      <Action.Push
-        title="Edit Tags"
-        icon={Icon.Tag}
-        target={
-          <ManageTags
-            projectName={project.name}
-            initialTags={project.tags}
-            knownTags={knownTags}
-            onSaveTags={(tags) => onUpdate((current) => ({ ...current, tags }))}
-          />
-        }
-      />
+      <ProjectTagsSubmenu project={project} knownTags={knownTags} onUpdate={onUpdate} />
       <Action.Push
         title="Edit Project Details"
         icon={Icon.Pencil}
@@ -365,8 +437,8 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             <OpenProjectAction title="Open Project" path={project.latestFile.path} />
             {project.kind === "folder" && (
               <Action.Push
-                title="Browse Contents"
-                icon={Icon.List}
+                title="Open Folder"
+                icon={Icon.Folder}
                 target={<ProjectContents directory={project.path} title={project.name} />}
               />
             )}
@@ -374,18 +446,18 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               <Action.Push
                 title="Browse Project Audio"
                 icon={Icon.Music}
+                shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "a" }}
                 target={<AudioBrowser scopeProject={project} />}
               />
             )}
             {project.files.length > 1 && (
-              <Action.Push title="Choose Version" icon={Icon.Clock} target={<ProjectVersions project={project} />} />
+              <Action.Push
+                title="Choose Version"
+                icon={Icon.Clock}
+                shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "v" }}
+                target={<ProjectVersions project={project} />}
+              />
             )}
-            <Action
-              title={isShowingDetail ? "Hide Details" : "Show Details"}
-              icon={Icon.Sidebar}
-              shortcut={{ modifiers: [process.platform === "win32" ? "ctrl" : "cmd"], key: "d" }}
-              onAction={() => setIsShowingDetail((showing) => !showing)}
-            />
           </ActionPanel.Section>
           <ActionPanel.Section title="Organize">
             {recordsReady && (
@@ -416,14 +488,32 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             )}
           </ActionPanel.Section>
           <ActionPanel.Section title="File">
+            {project.kind === "folder" && (
+              <Action.Open
+                title={IS_WINDOWS ? "Open in Explorer" : "Open in Finder"}
+                target={project.path}
+                shortcut={Keyboard.Shortcut.Common.Open}
+              />
+            )}
+            <Action.OpenWith path={project.path} shortcut={Keyboard.Shortcut.Common.OpenWith} />
             <Action.ShowInFinder
               path={project.path}
-              title={process.platform === "win32" ? "Show in Explorer" : "Show in Finder"}
+              title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
+              shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
             />
-            {project.kind === "folder" && <Action.Open title="Open Project Folder" target={project.path} />}
-            <Action.CopyToClipboard title="Copy Path" content={project.path} />
+            <Action.CopyToClipboard
+              title="Copy Path"
+              content={project.path}
+              shortcut={Keyboard.Shortcut.Common.CopyPath}
+            />
           </ActionPanel.Section>
-          <ActionPanel.Section title="View & Locations">
+          <ActionPanel.Section title="View">
+            <Action
+              title={isShowingDetail ? "Hide Details" : "Show Details"}
+              icon={Icon.Sidebar}
+              shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "d" }}
+              onAction={() => setIsShowingDetail((showing) => !showing)}
+            />
             <SortSubmenu sort={sort} onChange={setSort} />
             {manageLocations}
             {refresh}
@@ -446,19 +536,22 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
       onSelectionChange={setSelectedItemId}
       searchBarAccessory={
         <List.Dropdown tooltip="Filter Projects" value={activeFilter} onChange={setFilter}>
+          <List.Dropdown.Item title="All Locations" icon={Icon.AppWindowGrid2x2} value={ALL_LOCATIONS} />
+          <List.Dropdown.Item title="Pinned" icon={Icon.Pin} value={PINNED} />
           <List.Dropdown.Section title="Locations">
-            <List.Dropdown.Item title="All Locations" value={ALL_LOCATIONS} />
             {searchLocations.map((location) => (
-              <List.Dropdown.Item key={location.id} title={location.name} value={`location:${location.id}`} />
+              <List.Dropdown.Item
+                key={location.id}
+                title={location.name}
+                icon={resolveLocationIcon(location)}
+                value={`location:${location.id}`}
+              />
             ))}
-          </List.Dropdown.Section>
-          <List.Dropdown.Section title="Pinned">
-            <List.Dropdown.Item title="Pinned" value={PINNED} icon={Icon.Pin} />
           </List.Dropdown.Section>
           {savedTags.length > 0 && (
             <List.Dropdown.Section title="Tags">
               {savedTags.map((tag) => (
-                <List.Dropdown.Item key={tag} title={tag} value={`tag:${tag}`} />
+                <List.Dropdown.Item key={tag} title={tag} icon={Icon.Tag} value={`tag:${tag}`} />
               ))}
             </List.Dropdown.Section>
           )}

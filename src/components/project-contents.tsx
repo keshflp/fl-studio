@@ -109,11 +109,11 @@ export function ProjectContents({ directory, title }: { directory: string; title
               {entry.isDirectory ? (
                 <>
                   <Action.Push
-                    title="Browse Folder"
+                    title="Open Folder"
                     icon={Icon.Folder}
                     target={<ProjectContents directory={entry.path} title={entry.name} />}
                   />
-                  <Action.Open title="Open Folder" target={entry.path} />
+                  <Action.Open title={IS_WINDOWS ? "Open in Explorer" : "Open in Finder"} target={entry.path} />
                 </>
               ) : isFlp ? (
                 <>
