@@ -94,10 +94,9 @@ export function upsertProjectRecord(
     (existing && records.find(({ id }) => id === existing.id)) ??
     records.find((record) => projectRecordKey(record.locationId, record.relativePath) === key);
   const normalized = {
-    ...values,
     tags: normalizeTags(values.tags),
     note: values.note?.trim() ? values.note : undefined,
-    collaboratorIds: [...new Set(values.collaboratorIds)],
+    favorite: values.favorite,
   };
   if (isEmptyRecord(normalized)) return records.filter((record) => record !== stored);
 

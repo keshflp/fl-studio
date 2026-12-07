@@ -12,7 +12,6 @@ import "./ts-resolve.mjs";
 const [
   { readAudioMetadata },
   { buildPreviewCommand, canPreview, shouldKill, startPreview, stopPreview },
-  { createBackupBundle, foreignLocationCount, isForeignPath, mergeBundles, parseBackupBundle },
   { readFlpMetadata },
   {
     MACOS_ACCESS_DENIED_MESSAGE,
@@ -23,20 +22,15 @@ const [
     normalizePathForCompare,
     pathsEqual,
   },
-  { collectPackageEntries, isIgnoredPackageFile },
   { matchProjectRecords, projectRecordKey },
   { filterAndSortProjects, scoreTokenAgainstText },
-  { createZip },
 ] = await Promise.all([
   import("../src/lib/audio-metadata.ts"),
   import("../src/lib/audio-player.ts"),
-  import("../src/lib/backup-bundle.ts"),
   import("../src/lib/flp-parser.ts"),
   import("../src/lib/paths.ts"),
-  import("../src/lib/project-package.ts"),
   import("../src/lib/project-records.ts"),
   import("../src/lib/project-search.ts"),
-  import("../src/lib/zip.ts"),
 ]);
 
 test("normalizes macOS paths with NFC and case folding", () => {
@@ -70,7 +64,6 @@ const record = {
   name: "Café",
   tags: ["draft"],
   favorite: false,
-  collaboratorIds: [],
   updatedAt: 1,
 };
 
@@ -400,130 +393,5 @@ for (const [name, readMetadata, bytes, metadata] of [
       ["stat", path],
       ["open", path, "r"],
     ]);
-  });
-}
-
-for (const [kind, mode, datalessName, names] of [
-  ["folder", "latest", "render.wav", ["beat.flp", "render.wav"]],
-  ["folder", "full", "stems/render.wav", ["beat.flp", "stems/render.wav"]],
-  ["file", "latest", "beat.flp", ["beat.flp"]],
-]) {
-  test(`guards ${kind} ${mode} packages against dataless entries on macOS`, async (t) => {
-    const directory = await temporaryDirectory(t);
-    await fs.mkdir(join(directory, "stems"));
-    const entries = names.map((name) => ({ sourcePath: join(directory, name), name }));
-    await Promise.all(entries.map(({ sourcePath }) => fs.writeFile(sourcePath, "sample")));
-
-    const latestFile = { path: join(directory, "beat.flp"), name: "beat.flp" };
-    const project = { kind, path: kind === "file" ? latestFile.path : directory, latestFile };
-    const datalessPath = join(directory, datalessName);
-    const { lstat } = fs;
-    let dataless = true;
-    mockFilesystemMethod(t, "lstat", async (path) => {
-      const stats = await lstat(path);
-      return Object.assign(stats, { blocks: dataless && path === datalessPath ? 0 : 1 });
-    });
-    const openMock = mockFilesystemMethod(t, "open", async () => assert.fail("Opened an entry during collection"));
-
-    await assert.rejects(collectPackageEntries(project, mode, { platform: "darwin" }), {
-      message: "Download the project in Finder first.",
-    });
-    assert.deepEqual(await collectPackageEntries(project, mode, { platform: "win32" }), entries);
-    dataless = false;
-    assert.deepEqual(await collectPackageEntries(project, mode, { platform: "darwin" }), entries);
-    assert.equal(openMock.mock.callCount(), 0);
-  });
-}
-
-test("identifies macOS metadata by filename", () => {
-  for (const name of [".DS_Store", "._track.flp", "Icon\r"]) assert.equal(isIgnoredPackageFile(name), true, name);
-  for (const name of ["track.flp", "render.wav", "Icon", "track._flp"])
-    assert.equal(isIgnoredPackageFile(name), false, name);
-});
-
-test("skips macOS metadata files in full packages at every depth", async (t) => {
-  const directory = await temporaryDirectory(t);
-  await fs.mkdir(join(directory, "renders"));
-  const files = ["track.flp", ".DS_Store", "._track.flp", "renders/render.wav", "renders/._render.wav"];
-  if (process.platform !== "win32") files.push("renders/Icon\r");
-  await Promise.all(files.map((name) => fs.writeFile(join(directory, name), "sample")));
-
-  const entries = await collectPackageEntries({ kind: "folder", path: directory }, "full");
-  assert.deepEqual(entries.map(({ name }) => name).sort(), ["renders/render.wav", "track.flp"]);
-});
-
-test("writes NFC ZIP names in both the local header and central directory", async (t) => {
-  const directory = await temporaryDirectory(t);
-  const sourcePath = join(directory, "beat.flp");
-  const destination = join(directory, "beat.zip");
-  await fs.writeFile(sourcePath, "sample");
-  await createZip(destination, [{ sourcePath, name: "cafe\u0301/beat.flp" }]);
-
-  const zip = await fs.readFile(destination);
-  const end = zip.length - 22;
-  assert.equal(zip.readUInt32LE(end), 0x06054b50);
-  const central = zip.readUInt32LE(end + 16);
-  assert.equal(zip.readUInt32LE(central), 0x02014b50);
-  const local = zip.readUInt32LE(central + 42);
-  assert.equal(zip.readUInt32LE(local), 0x04034b50);
-  assert.equal(zip.toString("utf8", local + 30, local + 30 + zip.readUInt16LE(local + 26)), "café/beat.flp");
-  assert.equal(zip.toString("utf8", central + 46, central + 46 + zip.readUInt16LE(central + 28)), "café/beat.flp");
-});
-
-test("rejects canonically equivalent ZIP names as duplicates", async (t) => {
-  const directory = await temporaryDirectory(t);
-  const sourcePath = join(directory, "beat.flp");
-  await fs.writeFile(sourcePath, "sample");
-  await assert.rejects(
-    createZip(join(directory, "beat.zip"), [
-      { sourcePath, name: "cafe\u0301/beat.flp" },
-      { sourcePath, name: "café/beat.flp" },
-    ]),
-    { message: "Duplicate ZIP entry name: café/beat.flp" },
-  );
-});
-
-test("recognizes and counts foreign location paths in both directions", () => {
-  const windows = ["C:\\Beats", "D:/Beats", "\\\\server\\share"];
-  const posix = ["/Users/demo/Beats", "/Volumes/Projects", "/mnt/projects"];
-  for (const platform of ["darwin", "linux", "win32"]) {
-    for (const path of windows) assert.equal(isForeignPath(path, platform), platform !== "win32", path);
-    for (const path of posix) assert.equal(isForeignPath(path, platform), platform === "win32", path);
-    for (const path of ["relative/Beats", "Beats"])
-      assert.equal(isForeignPath(path, platform), true, path);
-
-    const paths = [...windows, ...posix.slice(0, 2), "//server/share", "D:relative"];
-    assert.equal(isForeignPath("//server/share", platform), false);
-    assert.equal(isForeignPath("D:relative", platform), true);
-    assert.equal(foreignLocationCount(paths.map((path) => ({ path })), platform), platform === "win32" ? 3 : 4);
-    assert.equal(foreignLocationCount([], platform), 0);
-  }
-});
-
-for (const [platform, foreign, native, projectPath] of [
-  ["darwin", "C:\\Old Beats", "/Users/demo/Beats", "/Users/demo/Beats/2026/Café"],
-  ["win32", "/Volumes/Old Beats", "D:\\Beats", "D:\\Beats\\2026\\Café"],
-]) {
-  test(`preserves location IDs and reconnects tags and notes after cross-OS restore on ${platform}`, () => {
-    const location = { id: record.locationId, path: foreign, name: "Library" };
-    const projectRecord = { ...record, id: "b9ad8348-0352-4f74-80a3-3059004cb2e4", note: "Try a new bassline" };
-    const original = createBackupBundle({ locations: [location], collaborators: [], projectRecords: [projectRecord] });
-    const incoming = parseBackupBundle(JSON.stringify(original));
-    const current = createBackupBundle({ locations: [], collaborators: [], projectRecords: [] });
-
-    assert.equal(foreignLocationCount(incoming.locations, platform), 1);
-    for (const mode of ["merge", "replace"]) {
-      const { bundle, skippedLocations } = mergeBundles(current, incoming, mode, platform);
-      assert.equal(skippedLocations, 0);
-      assert.deepEqual(bundle.locations, [location]);
-      assert.deepEqual(bundle.projectRecords, [projectRecord]);
-
-      const editedLocation = { ...bundle.locations[0], path: native };
-      const project = { id: "new-scan-id", locationId: editedLocation.id, path: projectPath, name: "New scan name" };
-      const scan = { location: editedLocation, health: { status: "available" }, projects: [project] };
-      const matched = matchProjectRecords(bundle.projectRecords, [scan], { platform });
-      assert.deepEqual(matched.byProjectId.get(project.id), projectRecord);
-      assert.deepEqual(matched.relinked, []);
-    }
   });
 }

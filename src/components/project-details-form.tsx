@@ -1,7 +1,6 @@
 import { Action, ActionPanel, Form, showToast, Toast, useNavigation } from "@raycast/api";
 import { useForm } from "@raycast/utils";
 import { useRef, useState } from "react";
-import type { Collaborator } from "../models/collaborator.js";
 import type { ProjectRecordValues } from "../models/project-record.js";
 import { errorMessage } from "../utils.js";
 
@@ -9,11 +8,10 @@ type ProjectDetailsFormProps = {
   projectName: string;
   record?: ProjectRecordValues;
   knownTags: string[];
-  collaborators: Collaborator[];
   onSave: (values: ProjectRecordValues) => Promise<void>;
 };
 
-export function ProjectDetailsForm({ projectName, record, knownTags, collaborators, onSave }: ProjectDetailsFormProps) {
+export function ProjectDetailsForm({ projectName, record, knownTags, onSave }: ProjectDetailsFormProps) {
   const { pop } = useNavigation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
@@ -22,15 +20,14 @@ export function ProjectDetailsForm({ projectName, record, knownTags, collaborato
       favorite: record?.favorite ?? false,
       tags: record?.tags ?? [],
       newTags: "",
-      collaboratorIds: collaborators.filter(({ id }) => record?.collaboratorIds.includes(id)).map(({ id }) => id),
       note: record?.note ?? "",
     },
-    onSubmit: async ({ favorite, tags, newTags, collaboratorIds, note }) => {
+    onSubmit: async ({ favorite, tags, newTags, note }) => {
       if (submitting.current) return false;
       submitting.current = true;
       setIsSubmitting(true);
       try {
-        await onSave({ favorite, tags: [...tags, ...newTags.split(",")], collaboratorIds, note });
+        await onSave({ favorite, tags: [...tags, ...newTags.split(",")], note });
       } catch (error) {
         await showToast({
           style: Toast.Style.Failure,
@@ -63,11 +60,6 @@ export function ProjectDetailsForm({ projectName, record, knownTags, collaborato
         ))}
       </Form.TagPicker>
       <Form.TextField title="New Tags" placeholder="Comma separated" {...itemProps.newTags} />
-      <Form.TagPicker title="Collaborators" {...itemProps.collaboratorIds}>
-        {collaborators.map(({ id, name }) => (
-          <Form.TagPicker.Item key={id} value={id} title={name} />
-        ))}
-      </Form.TagPicker>
       <Form.TextArea title="Note" {...itemProps.note} />
     </Form>
   );

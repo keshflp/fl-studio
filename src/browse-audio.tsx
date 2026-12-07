@@ -12,14 +12,20 @@ import {
 import { usePromise } from "@raycast/utils";
 import { useMemo, useState } from "react";
 import { AudioDetail } from "./components/audio-detail.js";
-import { ShareForm } from "./components/share-form.js";
+import { ManageLocations } from "./components/manage-locations.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { canPreview } from "./lib/audio-player.js";
 import { playAudioPreview, stopAudioPreview } from "./lib/audio-preview-state.js";
 import { AUDIO_SCAN_CAP, scanAllLocationsAudio } from "./lib/audio-scanner.js";
 import { filterAndSortProjects, type ProjectSortOrder } from "./lib/project-search.js";
 import { listFlpFiles } from "./lib/project-scanner.js";
-import { errorMessage, getProjectLocations, getProjectsLocation, openProject } from "./utils.js";
+import {
+  errorMessage,
+  getProjectLocations,
+  openProject,
+  PRIMARY_LOCATION_ID,
+  resolvePrimaryLocation,
+} from "./utils.js";
 
 const ALL_LOCATIONS = "all";
 const SORT_LABELS = { newest: "Newest", oldest: "Oldest", name: "Name A–Z" } satisfies Record<ProjectSortOrder, string>;
@@ -47,20 +53,26 @@ async function openNewestProject(directory: string) {
 
 export default function Command() {
   const { locations, isReady, loadError, isLoading: isLoadingLocations, reload } = useLocations();
+  const {
+    data: primaryResolution,
+    isLoading: isResolvingPrimary,
+    revalidate: revalidatePrimary,
+  } = usePromise(resolvePrimaryLocation);
   const [searchText, setSearchText] = useState("");
   const [filter, setFilter] = useState(ALL_LOCATIONS);
   const [sortOrder, setSortOrder] = useState<ProjectSortOrder>("newest");
   const [isShowingDetail, setIsShowingDetail] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
 
-  const primary = useMemo(getProjectsLocation, []);
-  const audioLocations = useMemo(() => getProjectLocations(primary, locations), [primary, locations]);
+  const primaryLocation = primaryResolution?.location;
+  const audioLocations = useMemo(() => getProjectLocations(primaryLocation, locations), [primaryLocation, locations]);
+  const canScan = isReady && !isResolvingPrimary && audioLocations.length > 0;
   const {
     data,
     isLoading: isScanning,
     error,
     revalidate,
-  } = usePromise(scanAllLocationsAudio, [audioLocations, primary.id], { execute: isReady });
+  } = usePromise(scanAllLocationsAudio, [audioLocations, PRIMARY_LOCATION_ID], { execute: canScan });
 
   const formats = useMemo(
     () => [...new Set(data?.flatMap(({ files }) => files.map(({ extension }) => extension)))].sort(),
@@ -98,7 +110,7 @@ export default function Command() {
     ? undefined
     : (visibleFiles.find(({ id }) => id === selectedItemId) ?? visibleFiles[0]);
 
-  const isLoading = isLoadingLocations || isScanning;
+  const isLoading = isLoadingLocations || isResolvingPrimary || isScanning;
   const scanError = loadError ?? error;
   const unavailableDescription = unavailable.map(({ name, reason }) => `${name}: ${reason}`).join("\n");
   const truncatedDescription = sections
@@ -110,6 +122,11 @@ export default function Command() {
   if (scanError) {
     emptyTitle = loadError ? "Could not load locations" : "Could not scan audio files";
     emptyDescription = scanError.message;
+  } else if (audioLocations.length === 0) {
+    emptyTitle = "FL Studio Projects folder not found";
+    emptyDescription =
+      primaryResolution?.missingMessage ??
+      "Set your FL Studio Projects folder in Extension Preferences or add a location.";
   } else if (sections.length > 0 && sections.length === unavailable.length) {
     emptyTitle = "No locations available";
     emptyDescription = unavailableDescription;
@@ -121,12 +138,23 @@ export default function Command() {
     emptyDescription = [emptyDescription, unavailableDescription, truncatedDescription].filter(Boolean).join("\n");
   }
 
+  const handleRefreshAll = async () => {
+    await Promise.all([reload(), revalidatePrimary(), canScan ? revalidate() : undefined]);
+  };
+
   const refresh = (
     <Action
       title="Refresh Audio"
       icon={Icon.ArrowClockwise}
       shortcut={Keyboard.Shortcut.Common.Refresh}
-      onAction={loadError ? reload : revalidate}
+      onAction={handleRefreshAll}
+    />
+  );
+  const manageLocations = (
+    <Action.Push
+      title="Manage Locations"
+      icon={Icon.Folder}
+      target={<ManageLocations onLocationsChanged={handleRefreshAll} />}
     />
   );
   const preferences = (
@@ -167,13 +195,14 @@ export default function Command() {
     >
       {!isLoading && (scanError || visibleFiles.length === 0) && (
         <List.EmptyView
-          icon={scanError || unavailable.length > 0 ? Icon.Warning : Icon.Music}
+          icon={scanError || unavailable.length > 0 || audioLocations.length === 0 ? Icon.Warning : Icon.Music}
           title={emptyTitle}
           description={emptyDescription}
           actions={
             <ActionPanel>
-              {refresh}
-              {preferences}
+              {audioLocations.length === 0 ? preferences : refresh}
+              {manageLocations}
+              {audioLocations.length === 0 ? refresh : preferences}
             </ActionPanel>
           }
         />
@@ -199,6 +228,7 @@ export default function Command() {
                   actions={
                     <ActionPanel>
                       {refresh}
+                      {manageLocations}
                       {preferences}
                     </ActionPanel>
                   }
@@ -221,77 +251,80 @@ export default function Command() {
                     }
                     actions={
                       <ActionPanel>
-                        {canPreview(file.extension, process.platform) && (
+                        <ActionPanel.Section>
+                          {canPreview(file.extension, process.platform) && (
+                            <Action
+                              title="Play Preview"
+                              icon={Icon.Play}
+                              onAction={() =>
+                                runFileAction(
+                                  () => playAudioPreview(file.path),
+                                  "Could not play preview",
+                                  `Playing ${file.name}`,
+                                )
+                              }
+                            />
+                          )}
+                          <Action.Open title="Open in Default App" target={file.path} />
+                          {CAN_STOP_PREVIEW && (
+                            <Action
+                              title="Stop Preview"
+                              icon={Icon.Stop}
+                              shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "." }}
+                              onAction={() =>
+                                runFileAction(stopAudioPreview, "Could not stop preview", "Stopped preview")
+                              }
+                            />
+                          )}
                           <Action
-                            title="Play Preview"
-                            icon={Icon.Play}
+                            title={isShowingDetail ? "Hide Details" : "Show Details"}
+                            icon={Icon.Sidebar}
+                            shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "d" }}
+                            onAction={() => setIsShowingDetail((showing) => !showing)}
+                          />
+                        </ActionPanel.Section>
+                        <ActionPanel.Section title="File">
+                          <Action.ShowInFinder
+                            path={file.path}
+                            title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
+                          />
+                          <Action
+                            title="Copy File"
+                            icon={Icon.Clipboard}
                             onAction={() =>
                               runFileAction(
-                                () => playAudioPreview(file.path),
-                                "Could not play preview",
-                                `Playing ${file.name}`,
+                                () => Clipboard.copy({ file: file.path }),
+                                "Could not copy file",
+                                "Copied file",
                               )
                             }
                           />
-                        )}
-                        <Action.Open title="Open in Default App" target={file.path} />
-                        {CAN_STOP_PREVIEW && (
-                          <Action
-                            title="Stop Preview"
-                            icon={Icon.Stop}
-                            shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "." }}
-                            onAction={() =>
-                              runFileAction(stopAudioPreview, "Could not stop preview", "Stopped preview")
-                            }
-                          />
-                        )}
-                        <Action
-                          title={isShowingDetail ? "Hide Details" : "Show Details"}
-                          icon={Icon.Sidebar}
-                          shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "d" }}
-                          onAction={() => setIsShowingDetail((showing) => !showing)}
-                        />
-                        <Action.ShowInFinder
-                          path={file.path}
-                          title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
-                        />
-                        <Action
-                          title="Copy File"
-                          icon={Icon.Clipboard}
-                          onAction={() =>
-                            runFileAction(
-                              () => Clipboard.copy({ file: file.path }),
-                              "Could not copy file",
-                              "Copied file",
-                            )
-                          }
-                        />
-                        <Action.CopyToClipboard title="Copy Path" content={file.path} />
-                        <Action.Push
-                          title="Share with Collaborators…"
-                          icon={Icon.Envelope}
-                          target={<ShareForm target={{ kind: "audio", file }} />}
-                        />
-                        {projectFolder && (
-                          <Action
-                            title="Open Project"
-                            icon="fl-studio.png"
-                            onAction={() =>
-                              runFileAction(() => openNewestProject(projectFolder), "Could not open project")
-                            }
-                          />
-                        )}
-                        <ActionPanel.Submenu title="Sort by">
-                          {SORT_ORDERS.map((order) => (
+                          <Action.CopyToClipboard title="Copy Path" content={file.path} />
+                          {projectFolder && (
                             <Action
-                              key={order}
-                              title={SORT_LABELS[order]}
-                              icon={order === sortOrder ? Icon.Check : undefined}
-                              onAction={() => setSortOrder(order)}
+                              title="Open Project"
+                              icon="fl-studio.png"
+                              onAction={() =>
+                                runFileAction(() => openNewestProject(projectFolder), "Could not open project")
+                              }
                             />
-                          ))}
-                        </ActionPanel.Submenu>
-                        {refresh}
+                          )}
+                        </ActionPanel.Section>
+                        <ActionPanel.Section title="View & Locations">
+                          <ActionPanel.Submenu title="Sort by" icon={Icon.ArrowUp}>
+                            {SORT_ORDERS.map((order) => (
+                              <Action
+                                key={order}
+                                title={SORT_LABELS[order]}
+                                icon={order === sortOrder ? Icon.Check : undefined}
+                                onAction={() => setSortOrder(order)}
+                              />
+                            ))}
+                          </ActionPanel.Submenu>
+                          {manageLocations}
+                          {refresh}
+                          {preferences}
+                        </ActionPanel.Section>
                       </ActionPanel>
                     }
                   />

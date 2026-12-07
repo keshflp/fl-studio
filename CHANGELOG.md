@@ -2,7 +2,7 @@
 
 ## [Initial Release] - {PR_MERGE_DATE}
 
-- Find and open FL Studio projects across saved locations, with version selection and project metadata.
-- Organize projects with favorites, tags, notes, and collaborator assignments.
-- Browse and preview audio, package projects, and share files through your clipboard.
-- Back up and restore locations, collaborators, and project records.
+- Auto-detect FL Studio's configured Projects folder on macOS and Windows, with an optional preference override and multi-location support.
+- Open the most recently modified FL Studio project with **Open Latest Project**.
+- Search projects, inspect `.flp` metadata, open specific versions, and organize with favorites, tags, and notes in **Search Projects**.
+- Recursively browse, inspect, and preview audio files across your project folders in **Browse Audio**.

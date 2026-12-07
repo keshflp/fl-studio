@@ -6,11 +6,10 @@ export type ProjectRecord = {
   tags: string[];
   note?: string;
   favorite: boolean;
-  collaboratorIds: string[];
   updatedAt: number;
 };
 
-export type ProjectRecordValues = Pick<ProjectRecord, "tags" | "note" | "favorite" | "collaboratorIds">;
+export type ProjectRecordValues = Pick<ProjectRecord, "tags" | "note" | "favorite">;
 
 export const DEFAULT_TAGS = ["starter", "loop", "placed", "wip", "finished"] as const;
 
@@ -19,6 +18,6 @@ export function normalizeTags(tags: readonly string[]): string[] {
   return [...new Set(normalized)].sort();
 }
 
-export function isEmptyRecord({ tags, note, favorite, collaboratorIds }: ProjectRecordValues): boolean {
-  return tags.length === 0 && !note?.trim() && !favorite && collaboratorIds.length === 0;
+export function isEmptyRecord({ tags, note, favorite }: ProjectRecordValues): boolean {
+  return tags.length === 0 && !note?.trim() && !favorite;
 }

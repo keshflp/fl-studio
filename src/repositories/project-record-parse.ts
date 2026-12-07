@@ -30,8 +30,6 @@ function isProjectRecord(value: unknown): value is ProjectRecord {
     candidate.tags.every((tag: unknown) => typeof tag === "string") &&
     (candidate.note === undefined || typeof candidate.note === "string") &&
     typeof candidate.favorite === "boolean" &&
-    Array.isArray(candidate.collaboratorIds) &&
-    candidate.collaboratorIds.every(isNonEmptyString) &&
     typeof candidate.updatedAt === "number" &&
     Number.isFinite(candidate.updatedAt)
   );
@@ -56,9 +54,14 @@ export function validateProjectRecords(value: unknown, subject: string): Project
     throw new Error(`${subject} contains duplicate identities. It was left unchanged.`);
   }
 
-  return value.map((record) => ({
-    ...record,
-    tags: normalizeTags(record.tags),
-    collaboratorIds: [...new Set(record.collaboratorIds)],
+  return value.map(({ id, locationId, relativePath, name, tags, note, favorite, updatedAt }) => ({
+    id,
+    locationId,
+    relativePath,
+    name,
+    tags: normalizeTags(tags),
+    ...(note !== undefined ? { note } : {}),
+    favorite,
+    updatedAt,
   }));
 }

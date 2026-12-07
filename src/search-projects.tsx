@@ -1,32 +1,28 @@
 import { Action, ActionPanel, Icon, Keyboard, List, openExtensionPreferences, showToast, Toast } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ManageLocations } from "./components/manage-locations.js";
 import { ProjectDetailsForm } from "./components/project-details-form.js";
-import { ProjectPackageActions } from "./components/project-package-actions.js";
 import { OpenProjectAction, ProjectVersions } from "./components/project-versions.js";
-import { ShareForm } from "./components/share-form.js";
-import { useCollaborators } from "./hooks/use-collaborators.js";
 import { useLocations } from "./hooks/use-locations.js";
 import { useProjectRecords } from "./hooks/use-project-records.js";
 import { readFlpMetadata } from "./lib/flp-parser.js";
 import { matchProjectRecords, upsertProjectRecord } from "./lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "./lib/project-scanner.js";
 import { filterAndSortProjects, type ProjectSortOrder } from "./lib/project-search.js";
-import type { Collaborator } from "./models/collaborator.js";
 import { DEFAULT_TAGS, normalizeTags, type ProjectRecord, type ProjectRecordValues } from "./models/project-record.js";
-import { errorMessage, getProjectLocations, getProjectsLocation } from "./utils.js";
+import { errorMessage, getProjectLocations, PRIMARY_LOCATION_ID, resolvePrimaryLocation } from "./utils.js";
 
 const SORT_LABELS = { newest: "Newest", oldest: "Oldest", name: "Name A–Z" } satisfies Record<ProjectSortOrder, string>;
 const SORT_ORDERS: ProjectSortOrder[] = ["newest", "oldest", "name"];
 const ALL_LOCATIONS = "all";
 const FAVORITES = "favorites";
-const EMPTY_VALUES: ProjectRecordValues = { tags: [], collaboratorIds: [], favorite: false };
+const EMPTY_VALUES: ProjectRecordValues = { tags: [], favorite: false };
 
 type ProjectView = DiscoveredProject & {
   record?: ProjectRecord;
   tags: string[];
   favorite: boolean;
-  collaborators: Collaborator[];
   extraTerms: string[];
 };
 
@@ -68,13 +64,6 @@ function ProjectDetail({ project }: { project: ProjectView }) {
               ))}
             </TagList>
           )}
-          {project.collaborators.length > 0 && (
-            <TagList title="Collaborators">
-              {project.collaborators.map(({ id, name }) => (
-                <TagList.Item key={id} text={name} />
-              ))}
-            </TagList>
-          )}
           {project.record?.note && <Label title="Note" text={project.record.note} />}
         </List.Item.Detail.Metadata>
       }
@@ -96,12 +85,10 @@ type UpdateValues = (current: ProjectRecordValues) => ProjectRecordValues;
 function ProjectOrganizationActions({
   project,
   knownTags,
-  collaborators,
   onUpdate,
 }: {
   project: ProjectView;
   knownTags: string[];
-  collaborators: Collaborator[];
   onUpdate: (update: UpdateValues) => Promise<void>;
 }) {
   const addableTags = knownTags.filter((tag) => !project.tags.includes(tag));
@@ -124,28 +111,18 @@ function ProjectOrganizationActions({
             projectName={project.name}
             record={project.record}
             knownTags={knownTags}
-            collaborators={collaborators}
-            onSave={(values) =>
-              onUpdate((current) => ({
-                ...values,
-                // Collaborators hidden from the picker keep their stored assignments.
-                collaboratorIds: [
-                  ...values.collaboratorIds,
-                  ...current.collaboratorIds.filter((id) => !collaborators.some((item) => item.id === id)),
-                ],
-              }))
-            }
+            onSave={(values) => onUpdate(() => values)}
           />
         }
       />
       <Action
-        title="Toggle Favorite"
+        title={project.favorite ? "Unfavorite" : "Favorite"}
         icon={Icon.Star}
         shortcut={Keyboard.Shortcut.Common.Pin}
         onAction={() => quickUpdate((current) => ({ ...current, favorite: !current.favorite }))}
       />
       {addableTags.length > 0 && (
-        <ActionPanel.Submenu title="Add Tag">
+        <ActionPanel.Submenu title="Add Tag" icon={Icon.Tag}>
           {addableTags.map((tag) => (
             <Action
               key={tag}
@@ -156,7 +133,7 @@ function ProjectOrganizationActions({
         </ActionPanel.Submenu>
       )}
       {project.tags.length > 0 && (
-        <ActionPanel.Submenu title="Remove Tag">
+        <ActionPanel.Submenu title="Remove Tag" icon={Icon.Tag}>
           {project.tags.map((tag) => (
             <Action
               key={tag}
@@ -175,11 +152,10 @@ function ProjectOrganizationActions({
 export default function Command() {
   const { locations, isReady, loadError, isLoading: isLoadingLocations, reload } = useLocations();
   const {
-    collaborators,
-    isLoading: isLoadingCollaborators,
-    loadError: collaboratorsError,
-    reload: reloadCollaborators,
-  } = useCollaborators();
+    data: primaryResolution,
+    isLoading: isResolvingPrimary,
+    revalidate: revalidatePrimary,
+  } = usePromise(resolvePrimaryLocation);
   const {
     records,
     isReady: recordsReady,
@@ -195,25 +171,23 @@ export default function Command() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const checkedScan = useRef<LocationProjectScan[] | undefined>(undefined);
 
-  const primary = useMemo(getProjectsLocation, []);
-  const searchLocations = useMemo(() => getProjectLocations(primary, locations), [primary, locations]);
+  const primaryLocation = primaryResolution?.location;
+  const searchLocations = useMemo(() => getProjectLocations(primaryLocation, locations), [primaryLocation, locations]);
+  const canScan = isReady && !isResolvingPrimary && searchLocations.length > 0;
   const {
     data,
     isLoading: isScanning,
     error,
     revalidate,
-  } = usePromise(scanAllLocationsProjects, [searchLocations, primary.id], { execute: isReady });
+  } = usePromise(scanAllLocationsProjects, [searchLocations, PRIMARY_LOCATION_ID], { execute: canScan });
 
   const recordMatch = useMemo(() => matchProjectRecords(records, data ?? []), [records, data]);
   useEffect(() => {
     if (recordsError) void showRecordError("Could not load project details", recordsError);
   }, [recordsError]);
-  useEffect(() => {
-    if (collaboratorsError) void showRecordError("Could not load collaborators", collaboratorsError);
-  }, [collaboratorsError]);
 
   useEffect(() => {
-    if (!isReady || !recordsReady || !data || isScanning || error || checkedScan.current === data) return;
+    if (!canScan || !recordsReady || !data || isScanning || error || checkedScan.current === data) return;
     checkedScan.current = data;
     if (recordMatch.relinked.length === 0) return;
 
@@ -223,47 +197,37 @@ export default function Command() {
       const updates = new Map(relinked.map((record) => [record.id, record]));
       return current.map((record) => updates.get(record.id) ?? record);
     }).catch((error: unknown) => showRecordError("Could not relink project details", error));
-  }, [data, error, isReady, isScanning, recordMatch, records, recordsReady, saveRecords]);
+  }, [canScan, data, error, isScanning, recordMatch, records, recordsReady, saveRecords]);
 
-  const organizationFilters = useMemo(() => {
-    const assignedIds = new Set(records.flatMap(({ collaboratorIds }) => collaboratorIds));
-    return {
-      tags: normalizeTags(records.flatMap(({ tags }) => tags)),
-      collaborators: collaborators.filter(({ id }) => assignedIds.has(id)),
-    };
-  }, [collaborators, records]);
-  const knownTags = useMemo(() => normalizeTags([...DEFAULT_TAGS, ...organizationFilters.tags]), [organizationFilters]);
+  const savedTags = useMemo(() => normalizeTags(records.flatMap(({ tags }) => tags)), [records]);
+  const knownTags = useMemo(() => normalizeTags([...DEFAULT_TAGS, ...savedTags]), [savedTags]);
   const activeFilter =
     filter === FAVORITES ||
     searchLocations.some(({ id }) => `location:${id}` === filter) ||
-    organizationFilters.tags.some((tag) => `tag:${tag}` === filter) ||
-    organizationFilters.collaborators.some(({ id }) => `collaborator:${id}` === filter)
+    savedTags.some((tag) => `tag:${tag}` === filter)
       ? filter
       : ALL_LOCATIONS;
   const locationFilter = activeFilter.startsWith("location:");
   const organizationFilter = !locationFilter && activeFilter !== ALL_LOCATIONS;
 
-  const projectViews = useMemo(() => {
-    const collaboratorsById = new Map(collaborators.map((collaborator) => [collaborator.id, collaborator]));
-    return (data ?? []).map((scan) => ({
-      ...scan,
-      projects: scan.projects.map((project): ProjectView => {
-        const record = recordMatch.byProjectId.get(project.id);
-        const tags = record?.tags ?? [];
-        const assigned = (record?.collaboratorIds ?? [])
-          .map((id) => collaboratorsById.get(id))
-          .filter((collaborator) => collaborator !== undefined);
-        return {
-          ...project,
-          record,
-          tags,
-          favorite: record?.favorite ?? false,
-          collaborators: assigned,
-          extraTerms: [...tags, ...assigned.map(({ name }) => name), ...(record?.note ? [record.note] : [])],
-        };
-      }),
-    }));
-  }, [collaborators, data, recordMatch]);
+  const projectViews = useMemo(
+    () =>
+      (data ?? []).map((scan) => ({
+        ...scan,
+        projects: scan.projects.map((project): ProjectView => {
+          const record = recordMatch.byProjectId.get(project.id);
+          const tags = record?.tags ?? [];
+          return {
+            ...project,
+            record,
+            tags,
+            favorite: record?.favorite ?? false,
+            extraTerms: [...tags, ...(record?.note ? [record.note] : [])],
+          };
+        }),
+      })),
+    [data, recordMatch],
+  );
 
   const sections = useMemo(
     () =>
@@ -273,9 +237,6 @@ export default function Command() {
           const projects = scan.projects.filter((project) => {
             if (activeFilter === FAVORITES) return project.favorite;
             if (activeFilter.startsWith("tag:")) return project.tags.includes(activeFilter.slice("tag:".length));
-            if (activeFilter.startsWith("collaborator:")) {
-              return project.collaborators.some(({ id }) => `collaborator:${id}` === activeFilter);
-            }
             return true;
           });
           return { ...scan, visibleProjects: filterAndSortProjects(projects, searchText, sortOrder) };
@@ -293,7 +254,7 @@ export default function Command() {
     ? undefined
     : (visibleProjects.find(({ id }) => id === selectedItemId) ?? visibleProjects[0]);
 
-  const isLoading = isLoadingLocations || isScanning || isLoadingRecords || isLoadingCollaborators;
+  const isLoading = isLoadingLocations || isResolvingPrimary || isScanning || isLoadingRecords;
   const scanError = loadError ?? error;
   const unavailableDescription = unavailable.map(({ name, reason }) => `${name}: ${reason}`).join("\n");
   let emptyTitle = "No projects found";
@@ -301,6 +262,11 @@ export default function Command() {
   if (scanError) {
     emptyTitle = loadError ? "Could not load locations" : "Could not scan projects";
     emptyDescription = scanError.message;
+  } else if (searchLocations.length === 0) {
+    emptyTitle = "FL Studio Projects folder not found";
+    emptyDescription =
+      primaryResolution?.missingMessage ??
+      "Set your FL Studio Projects folder in Extension Preferences or add a location.";
   } else if (sections.length > 0 && sections.length === unavailable.length) {
     emptyTitle = "No locations available";
     emptyDescription = unavailableDescription;
@@ -318,18 +284,28 @@ export default function Command() {
     emptyDescription += `\n${unavailableDescription}`;
   }
 
+  const handleRefreshAll = async () => {
+    await Promise.all([
+      reload(),
+      revalidatePrimary(),
+      canScan ? revalidate() : undefined,
+      recordsError ? reloadRecords() : undefined,
+    ]);
+  };
+
   const refresh = (
     <Action
       title="Refresh Projects"
       icon={Icon.ArrowClockwise}
       shortcut={Keyboard.Shortcut.Common.Refresh}
-      onAction={async () => {
-        await Promise.all([
-          loadError ? reload() : revalidate(),
-          recordsError ? reloadRecords() : undefined,
-          collaboratorsError ? reloadCollaborators() : undefined,
-        ]);
-      }}
+      onAction={handleRefreshAll}
+    />
+  );
+  const manageLocations = (
+    <Action.Push
+      title="Manage Locations"
+      icon={Icon.Folder}
+      target={<ManageLocations onLocationsChanged={handleRefreshAll} />}
     />
   );
   const preferences = (
@@ -357,17 +333,10 @@ export default function Command() {
           <List.Dropdown.Section title="Favorites">
             <List.Dropdown.Item title="Favorites" value={FAVORITES} icon={Icon.Star} />
           </List.Dropdown.Section>
-          {organizationFilters.tags.length > 0 && (
+          {savedTags.length > 0 && (
             <List.Dropdown.Section title="Tags">
-              {organizationFilters.tags.map((tag) => (
+              {savedTags.map((tag) => (
                 <List.Dropdown.Item key={tag} title={tag} value={`tag:${tag}`} />
-              ))}
-            </List.Dropdown.Section>
-          )}
-          {organizationFilters.collaborators.length > 0 && (
-            <List.Dropdown.Section title="Collaborators">
-              {organizationFilters.collaborators.map(({ id, name }) => (
-                <List.Dropdown.Item key={id} title={name} value={`collaborator:${id}`} />
               ))}
             </List.Dropdown.Section>
           )}
@@ -376,13 +345,14 @@ export default function Command() {
     >
       {!isLoading && (scanError || visibleProjects.length === 0) && (
         <List.EmptyView
-          icon={scanError || unavailable.length > 0 ? Icon.Warning : Icon.NewDocument}
+          icon={scanError || unavailable.length > 0 || searchLocations.length === 0 ? Icon.Warning : Icon.NewDocument}
           title={emptyTitle}
           description={emptyDescription}
           actions={
             <ActionPanel>
-              {refresh}
-              {preferences}
+              {searchLocations.length === 0 ? preferences : refresh}
+              {manageLocations}
+              {searchLocations.length === 0 ? refresh : preferences}
             </ActionPanel>
           }
         />
@@ -406,6 +376,7 @@ export default function Command() {
                   actions={
                     <ActionPanel>
                       {refresh}
+                      {manageLocations}
                       {preferences}
                     </ActionPanel>
                   }
@@ -428,75 +399,76 @@ export default function Command() {
                   }
                   actions={
                     <ActionPanel>
-                      <OpenProjectAction title="Open Project" path={project.latestFile.path} />
-                      {project.files.length > 1 && (
-                        <Action.Push
-                          title="Choose Version"
-                          icon={Icon.Clock}
-                          target={<ProjectVersions project={project} />}
-                        />
-                      )}
-                      {recordsReady && !isLoadingCollaborators && (
-                        <ProjectOrganizationActions
-                          project={project}
-                          knownTags={knownTags}
-                          collaborators={collaborators}
-                          onUpdate={(update) =>
-                            saveRecords((current) => {
-                              const match =
-                                current === records ? recordMatch : matchProjectRecords(current, data ?? []);
-                              const existing = match.byProjectId.get(project.id);
-                              return upsertProjectRecord(
-                                current,
-                                project,
-                                location.path,
-                                update(existing ?? EMPTY_VALUES),
-                                existing,
-                              );
-                            })
-                          }
-                        />
-                      )}
-                      {recordsError && (
+                      <ActionPanel.Section>
+                        <OpenProjectAction title="Open Project" path={project.latestFile.path} />
+                        {project.files.length > 1 && (
+                          <Action.Push
+                            title="Choose Version"
+                            icon={Icon.Clock}
+                            target={<ProjectVersions project={project} />}
+                          />
+                        )}
                         <Action
-                          title="Project Details Unavailable"
-                          icon={Icon.Warning}
-                          onAction={() => showRecordError("Project details are unavailable for editing", recordsError)}
+                          title={isShowingDetail ? "Hide Details" : "Show Details"}
+                          icon={Icon.Sidebar}
+                          shortcut={{ modifiers: [process.platform === "win32" ? "ctrl" : "cmd"], key: "d" }}
+                          onAction={() => setIsShowingDetail((showing) => !showing)}
                         />
-                      )}
-                      <Action
-                        title={isShowingDetail ? "Hide Details" : "Show Details"}
-                        icon={Icon.Sidebar}
-                        shortcut={{ modifiers: [process.platform === "win32" ? "ctrl" : "cmd"], key: "d" }}
-                        onAction={() => setIsShowingDetail((showing) => !showing)}
-                      />
-                      <Action.ShowInFinder
-                        path={project.path}
-                        title={process.platform === "win32" ? "Show in Explorer" : "Show in Finder"}
-                      />
-                      {project.kind === "folder" && <Action.Open title="Open Project Folder" target={project.path} />}
-                      <ProjectPackageActions project={project} />
-                      <Action.Push
-                        title="Share with Collaborators…"
-                        icon={Icon.Envelope}
-                        target={
-                          <ShareForm
-                            target={{ kind: "project", project, assignedIds: project.record?.collaboratorIds }}
+                      </ActionPanel.Section>
+                      <ActionPanel.Section title="Organize">
+                        {recordsReady && (
+                          <ProjectOrganizationActions
+                            project={project}
+                            knownTags={knownTags}
+                            onUpdate={(update) =>
+                              saveRecords((current) => {
+                                const match =
+                                  current === records ? recordMatch : matchProjectRecords(current, data ?? []);
+                                const existing = match.byProjectId.get(project.id);
+                                return upsertProjectRecord(
+                                  current,
+                                  project,
+                                  location.path,
+                                  update(existing ?? EMPTY_VALUES),
+                                  existing,
+                                );
+                              })
+                            }
                           />
-                        }
-                      />
-                      <Action.CopyToClipboard title="Copy Path" content={project.path} />
-                      <ActionPanel.Submenu title="Sort by">
-                        {SORT_ORDERS.map((order) => (
+                        )}
+                        {recordsError && (
                           <Action
-                            key={order}
-                            title={SORT_LABELS[order]}
-                            icon={order === sortOrder ? Icon.Check : undefined}
-                            onAction={() => setSortOrder(order)}
+                            title="Project Details Unavailable"
+                            icon={Icon.Warning}
+                            onAction={() =>
+                              showRecordError("Project details are unavailable for editing", recordsError)
+                            }
                           />
-                        ))}
-                      </ActionPanel.Submenu>
-                      {refresh}
+                        )}
+                      </ActionPanel.Section>
+                      <ActionPanel.Section title="File">
+                        <Action.ShowInFinder
+                          path={project.path}
+                          title={process.platform === "win32" ? "Show in Explorer" : "Show in Finder"}
+                        />
+                        {project.kind === "folder" && <Action.Open title="Open Project Folder" target={project.path} />}
+                        <Action.CopyToClipboard title="Copy Path" content={project.path} />
+                      </ActionPanel.Section>
+                      <ActionPanel.Section title="View & Locations">
+                        <ActionPanel.Submenu title="Sort by" icon={Icon.ArrowUp}>
+                          {SORT_ORDERS.map((order) => (
+                            <Action
+                              key={order}
+                              title={SORT_LABELS[order]}
+                              icon={order === sortOrder ? Icon.Check : undefined}
+                              onAction={() => setSortOrder(order)}
+                            />
+                          ))}
+                        </ActionPanel.Submenu>
+                        {manageLocations}
+                        {refresh}
+                        {preferences}
+                      </ActionPanel.Section>
                     </ActionPanel>
                   }
                 />

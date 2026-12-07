@@ -19,7 +19,7 @@ const [
   import("../src/lib/project-search.ts"),
 ]);
 
-const empty = { tags: [], favorite: false, collaboratorIds: [] };
+const empty = { tags: [], favorite: false };
 const album = {
   ...empty,
   id: "889e651f-a887-423d-a2cd-7906982b3674",
@@ -47,15 +47,15 @@ test("normalizes tags and recognizes a record with only a blank note as empty", 
     "placed",
   ]);
   assert.equal(isEmptyRecord({ ...empty, note: " \n" }), true);
-  for (const values of [{ tags: ["wip"] }, { note: "draft" }, { favorite: true }, { collaboratorIds: ["c1"] }]) {
+  for (const values of [{ tags: ["wip"] }, { note: "draft" }, { favorite: true }]) {
     assert.equal(isEmptyRecord({ ...empty, ...values }), false);
   }
 });
 
-test("parses stored records and normalizes tags when reading", () => {
-  const data = { ...album, note: "First draft", tags: [" WIP ", "first   draft"], collaboratorIds: ["c1", "c1"] };
+test("parses stored records, normalizes tags, and ignores legacy collaboratorIds", () => {
+  const data = { ...album, note: "First draft", tags: [" WIP ", "first   draft"], collaboratorIds: ["c1"] };
   assert.deepEqual(parseProjectRecords(JSON.stringify([data]), "Stored records"), [
-    { ...data, tags: ["first draft", "wip"], collaboratorIds: ["c1"] },
+    { ...album, note: "First draft", tags: ["first draft", "wip"] },
   ]);
   assert.deepEqual(parseProjectRecords("[]", "Stored records"), []);
 });
@@ -74,7 +74,6 @@ test("rejects invalid JSON, wrong field types, unsafe paths, and duplicate IDs",
     { tags: [false] },
     { note: null },
     { favorite: 1 },
-    { collaboratorIds: {} },
     { updatedAt: "yesterday" },
   ]) {
     assert.throws(() => parse(JSON.stringify([{ ...album, ...data }])), /Stored records.*unexpected shape.*left unchanged/);
@@ -183,7 +182,6 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
     tags: ["loop"],
     note: undefined,
     favorite: false,
-    collaboratorIds: [],
     updatedAt: 20,
   });
   assert.notEqual(created[1].id, project.id);

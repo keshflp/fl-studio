@@ -3,7 +3,7 @@
   "name": "fl-studio",
   "type": "module",
   "title": "FL Studio",
-  "description": "Find, organize, preview, and share FL Studio projects and audio files",
+  "description": "Find, open, and preview FL Studio projects and audio files",
   "icon": "fl-studio.png",
   "author": "keshflp",
   "platforms": [
@@ -14,15 +14,21 @@
     "Applications",
     "Productivity"
   ],
-  "keywords": ["flp", "music production", "daw", "audio", "projects", "collaborators"],
+  "keywords": [
+    "flp",
+    "music production",
+    "daw",
+    "audio",
+    "projects"
+  ],
   "license": "MIT",
   "preferences": [
     {
       "name": "projectsFolder",
       "title": "FL Studio Projects Folder",
-      "description": "Choose the folder where you save FL Studio projects.",
+      "description": "Optional override. Leave empty to automatically use FL Studio's configured Projects folder.",
       "type": "directory",
-      "required": true
+      "required": false
     }
   ],
   "commands": [
@@ -37,42 +43,14 @@
       "name": "search-projects",
       "title": "Search Projects",
       "subtitle": "FL Studio",
-      "description": "Search, organize, open, package, and share FL Studio projects",
+      "description": "Search, organize, and open FL Studio projects and versions",
       "mode": "view"
     },
     {
       "name": "browse-audio",
       "title": "Browse Audio",
       "subtitle": "FL Studio",
-      "description": "Find, preview, and share audio files from your project locations",
-      "mode": "view"
-    },
-    {
-      "name": "manage-collaborators",
-      "title": "Manage Collaborators",
-      "subtitle": "FL Studio",
-      "description": "Manage collaborators and view projects assigned to them",
-      "mode": "view"
-    },
-    {
-      "name": "backup-collaborators",
-      "title": "Back up Extension Data",
-      "subtitle": "FL Studio",
-      "description": "Save locations, collaborators, and project records to a local JSON backup",
-      "mode": "no-view"
-    },
-    {
-      "name": "restore-data",
-      "title": "Restore Extension Data",
-      "subtitle": "FL Studio",
-      "description": "Preview a local backup and merge or replace saved extension data",
-      "mode": "view"
-    },
-    {
-      "name": "manage-locations",
-      "title": "Manage Locations",
-      "subtitle": "FL Studio",
-      "description": "Manage the folders scanned for projects and audio files and view their counts",
+      "description": "Find, preview, and open audio files from your project locations",
       "mode": "view"
     }
   ],
@@ -87,7 +65,7 @@
     "@types/react": "19.0.10",
     "eslint": "^10.5.0",
     "prettier": "^3.8.5",
-    "typescript": "^6.0.3"
+    "typescript": "6.0.3"
   },
   "scripts": {
     "build": "ray build",

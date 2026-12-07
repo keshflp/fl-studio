@@ -3,13 +3,27 @@ import { parseFlpFile } from "./lib/flp-parser.js";
 import { scanAllLocationsProjects } from "./lib/project-scanner.js";
 import { filterAndSortProjects } from "./lib/project-search.js";
 import { loadLocations } from "./repositories/locations.js";
-import { errorMessage, getProjectLocations, getProjectsLocation, openProject } from "./utils.js";
+import {
+  errorMessage,
+  getProjectLocations,
+  openProject,
+  PRIMARY_LOCATION_ID,
+  resolvePrimaryLocation,
+} from "./utils.js";
 
 export default async function Command() {
   try {
-    const primary = getProjectsLocation();
-    const saved = (await loadLocations().catch(() => undefined)) ?? [];
-    const scans = await scanAllLocationsProjects(getProjectLocations(primary, saved), primary.id);
+    const [primaryResolution, saved] = await Promise.all([resolvePrimaryLocation(), loadLocations().catch(() => [])]);
+    const locations = getProjectLocations(primaryResolution.location, saved ?? []);
+
+    if (locations.length === 0) {
+      throw new Error(
+        primaryResolution.missingMessage ??
+          "Could not locate your FL Studio Projects folder. Set it in Extension Preferences.",
+      );
+    }
+
+    const scans = await scanAllLocationsProjects(locations, PRIMARY_LOCATION_ID);
     const [latest] = filterAndSortProjects(
       scans.flatMap(({ projects }) => projects),
       "",

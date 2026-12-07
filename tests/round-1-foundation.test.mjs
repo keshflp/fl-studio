@@ -1,24 +1,18 @@
 import assert from "node:assert/strict";
-import fs, { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import "./ts-resolve.mjs";
 
 const [
   { normalizePathForCompare, pathsEqual, isSubpath, getPathHealth },
   { PRIMARY_IGNORED_FOLDERS, listFlpFiles, listAudioFiles, listProjectFolders, scanLocationSummary },
-  { readCollaboratorBackupFromPath, writeCollaboratorBackupToPath },
-  { parseCollaboratorRecords },
 ] = await Promise.all([
   import("../src/lib/paths.ts"),
   import("../src/lib/fs-scan.ts"),
-  import("../src/lib/backup-io.ts"),
-  import("../src/repositories/collaborator-records.ts"),
 ]);
-
-const collaborator = { id: "one", name: "Test Collaborator", email: "test@example.com" };
 
 async function temporaryDirectory(t) {
   const directory = await mkdtemp(join(tmpdir(), "fl-studio-round-1-"));
@@ -153,45 +147,6 @@ test("a child directory read failure leaves other projects visible", async (t) =
     mock.mock.restore();
     syncBuiltinESMExports();
   }
-});
-
-test("writes, replaces, and reads collaborator backups at the supplied path", async (t) => {
-  const file = join(await temporaryDirectory(t), "backups", "collaborators-backup.json");
-
-  assert.equal(await readCollaboratorBackupFromPath(file), null);
-  await writeCollaboratorBackupToPath(file, [collaborator]);
-  assert.deepEqual(await readCollaboratorBackupFromPath(file), [collaborator]);
-  await writeCollaboratorBackupToPath(file, []);
-  assert.deepEqual(await readCollaboratorBackupFromPath(file), []);
-  assert.deepEqual(await readdir(dirname(file)), ["collaborators-backup.json"]);
-
-  await writeFile(file, "{broken");
-  await assert.rejects(readCollaboratorBackupFromPath(file), /Collab.*backup.*not valid JSON/);
-  assert.equal(await readFile(file, "utf8"), "{broken");
-});
-
-test("a failed backup write gives a file-specific error and cleans up its temporary file", async (t) => {
-  const directory = await temporaryDirectory(t);
-  const target = join(directory, "collaborators-backup.json");
-  await mkdir(target);
-
-  await assert.rejects(writeCollaboratorBackupToPath(target, [collaborator]), {
-    message: `Could not write collaborator backup at ${target}. Check access and try again.`,
-  });
-  assert.deepEqual(await readdir(directory), ["collaborators-backup.json"]);
-});
-
-test("collaborator parsing validates persisted records and unique ids", () => {
-  assert.deepEqual(parseCollaboratorRecords("[]", "Test data"), []);
-  assert.deepEqual(parseCollaboratorRecords(JSON.stringify([collaborator]), "Test data"), [collaborator]);
-  assert.throws(() => parseCollaboratorRecords("{", "Test data"), /Test data is not valid JSON/);
-  assert.throws(() => parseCollaboratorRecords("{}", "Test data"), /Test data has an unexpected shape/);
-  for (const invalid of [{ id: "" }, { name: " " }, { email: 42 }]) {
-    const text = JSON.stringify([{ ...collaborator, ...invalid }]);
-    assert.throws(() => parseCollaboratorRecords(text, "Test data"), /Test data has an unexpected shape/);
-  }
-  const duplicates = JSON.stringify([collaborator, { ...collaborator, email: "other@example.com" }]);
-  assert.throws(() => parseCollaboratorRecords(duplicates, "Test data"), /Test data contains duplicate identities/);
 });
 
 test("location icons use the native folder when available and keep explicit choices offline", async () => {

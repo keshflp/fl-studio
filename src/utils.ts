@@ -1,9 +1,22 @@
 import { closeMainWindow, getPreferenceValues, open, showInFinder, type Toast } from "@raycast/api";
-import { normalize } from "node:path";
+import {
+  resolvePrimaryProjectsFolder,
+  type PrimaryProjectsSource,
+  type ResolvedPrimaryProjectsFolder,
+} from "./lib/fl-studio-paths.js";
 import { normalizePathForCompare } from "./lib/paths.js";
 import type { Location } from "./models/location.js";
 
 export { listAudioFiles, listFlpFiles, listProjectFolders, scanLocationSummary } from "./lib/fs-scan.js";
+
+export const PRIMARY_LOCATION_ID = "fl-studio-projects";
+
+export type PrimaryLocationResolution = {
+  location?: Location;
+  source?: PrimaryProjectsSource;
+  missingMessage?: string;
+  resolved: ResolvedPrimaryProjectsFolder;
+};
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
@@ -23,18 +36,29 @@ export async function openProject(filePath: string): Promise<void> {
   await closeMainWindow();
 }
 
-export function getProjectsLocation(): Location {
+export async function resolvePrimaryLocation(): Promise<PrimaryLocationResolution> {
+  const { projectsFolder } = getPreferenceValues<Preferences>();
+  const resolved = await resolvePrimaryProjectsFolder({ preferencePath: projectsFolder });
+  if (resolved.status === "missing") {
+    return { missingMessage: resolved.message, resolved };
+  }
+
   return {
-    id: "fl-studio-projects",
-    name: "FL Studio Projects",
-    path: normalize(getPreferenceValues<Preferences>().projectsFolder),
-    icon: "fl-studio",
+    location: {
+      id: PRIMARY_LOCATION_ID,
+      name: "FL Studio Projects",
+      path: resolved.path,
+      icon: "fl-studio",
+    },
+    source: resolved.source,
+    resolved,
   };
 }
 
-export function getProjectLocations(primary: Location, saved: Location[]): Location[] {
+export function getProjectLocations(primary: Location | undefined, saved: Location[]): Location[] {
   const seen = new Set<string>();
-  return [primary, ...saved].filter((location) => {
+  const all = primary ? [primary, ...saved] : saved;
+  return all.filter((location) => {
     const path = normalizePathForCompare(location.path);
     if (seen.has(path)) return false;
     seen.add(path);
