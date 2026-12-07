@@ -1,7 +1,6 @@
 import { Action, ActionPanel, Form, showToast, Toast, useNavigation } from "@raycast/api";
 import { useForm } from "@raycast/utils";
 import { useRef, useState } from "react";
-import { LOCATION_ICON_OPTIONS } from "../lib/location-icons.js";
 import { pathsEqual } from "../lib/paths.js";
 import type { Location, LocationFormValues } from "../models/location.js";
 import { errorMessage } from "../utils.js";
@@ -15,7 +14,6 @@ type LocationFormProps = {
 type LocationPickerValues = {
   name: string;
   folders: string[];
-  icon: string;
 };
 
 export function LocationForm({ location, locations, onSave }: LocationFormProps) {
@@ -28,7 +26,6 @@ export function LocationForm({ location, locations, onSave }: LocationFormProps)
     initialValues: {
       name: location?.name ?? "",
       folders: location ? [location.path] : [],
-      icon: LOCATION_ICON_OPTIONS.find(({ value }) => value === location?.icon)?.value ?? "folder",
     },
     validation: {
       name: (value) => (value?.trim() ? undefined : "Name is required"),
@@ -50,7 +47,6 @@ export function LocationForm({ location, locations, onSave }: LocationFormProps)
         await onSave({
           name: values.name.trim(),
           path: values.folders[0],
-          icon: values.icon === "folder" ? undefined : values.icon || undefined,
         });
         await showToast({
           style: Toast.Style.Success,
@@ -89,11 +85,6 @@ export function LocationForm({ location, locations, onSave }: LocationFormProps)
         allowMultipleSelection={false}
         {...itemProps.folders}
       />
-      <Form.Dropdown title="Icon" {...itemProps.icon}>
-        {LOCATION_ICON_OPTIONS.map((option) => (
-          <Form.Dropdown.Item key={option.value} {...option} />
-        ))}
-      </Form.Dropdown>
     </Form>
   );
 }

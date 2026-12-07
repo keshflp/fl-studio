@@ -10,8 +10,7 @@ function isLocation(value: unknown): value is Location {
     typeof candidate.name === "string" &&
     candidate.name.trim().length > 0 &&
     typeof candidate.path === "string" &&
-    candidate.path.trim().length > 0 &&
-    (candidate.icon === undefined || typeof candidate.icon === "string")
+    candidate.path.trim().length > 0
   );
 }
 
@@ -22,7 +21,7 @@ export function validateLocationRecords(value: unknown, subject: string): Locati
   if (new Set(value.map(({ id }) => id)).size !== value.length) {
     throw new Error(`${subject} contains duplicate identities. It was left unchanged.`);
   }
-  return value;
+  return value.map(({ id, name, path }) => ({ id, name, path }));
 }
 
 export function parseLocationRecords(text: string, subject: string): Location[] {

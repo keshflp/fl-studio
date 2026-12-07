@@ -15,19 +15,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioBrowser } from "./audio-browser.js";
 import { ManageLocations } from "./manage-locations.js";
 import { ProjectContents } from "./project-contents.js";
-import { ProjectDetailsForm } from "./project-details-form.js";
 import { OpenProjectAction, ProjectVersions } from "./project-versions.js";
 import { SortSubmenu } from "./sort-submenu.js";
 import { useLocations } from "../hooks/use-locations.js";
 import { useProjectRecords } from "../hooks/use-project-records.js";
 import { readFlpMetadata } from "../lib/flp-parser.js";
-import { resolveLocationIcon } from "../lib/location-icons.js";
 import { pathsEqual } from "../lib/paths.js";
 import { matchProjectRecords, upsertProjectRecord } from "../lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
 import { normalizeTags, type ProjectRecord, type ProjectRecordValues } from "../models/project-record.js";
-import { errorMessage, getProjectLocations, PRIMARY_LOCATION_ID, resolvePrimaryLocation } from "../utils.js";
+import {
+  errorMessage,
+  getProjectLocations,
+  locationIcon,
+  PRIMARY_LOCATION_ID,
+  resolvePrimaryLocation,
+} from "../utils.js";
 
 const ALL_LOCATIONS = "all";
 const PINNED = "pinned";
@@ -86,7 +90,6 @@ function ProjectDetail({ project }: { project: ProjectView }) {
               ))}
             </TagList>
           )}
-          {project.record?.note && <Label title="Note" text={project.record.note} />}
         </List.Item.Detail.Metadata>
       }
     />
@@ -188,7 +191,7 @@ function ProjectOrganizationActions({
     try {
       await onUpdate(update);
     } catch (error) {
-      await showRecordError("Could not save project details", error);
+      await showRecordError("Could not update project", error);
     }
   };
 
@@ -201,19 +204,6 @@ function ProjectOrganizationActions({
         onAction={() => quickUpdate((current) => ({ ...current, pinned: !current.pinned }))}
       />
       <ProjectTagsSubmenu project={project} knownTags={knownTags} onUpdate={onUpdate} />
-      <Action.Push
-        title="Edit Project Details"
-        icon={Icon.Pencil}
-        shortcut={Keyboard.Shortcut.Common.Edit}
-        target={
-          <ProjectDetailsForm
-            projectName={project.name}
-            record={project.record}
-            knownTags={knownTags}
-            onSave={(values) => onUpdate(() => values)}
-          />
-        }
-      />
     </>
   );
 }
@@ -292,7 +282,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             record,
             tags,
             pinned: record?.pinned ?? false,
-            extraTerms: [...tags, ...(record?.note ? [record.note] : [])],
+            extraTerms: tags,
           };
         }),
       })),
@@ -437,7 +427,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             <OpenProjectAction title="Open Project" path={project.latestFile.path} />
             {project.kind === "folder" && (
               <Action.Push
-                title="Open Folder"
+                title="Open Directory"
                 icon={Icon.Folder}
                 target={<ProjectContents directory={project.path} title={project.name} />}
               />
@@ -458,6 +448,25 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
                 target={<ProjectVersions project={project} />}
               />
             )}
+          </ActionPanel.Section>
+          <ActionPanel.Section title="File">
+            {project.kind === "folder" && (
+              <Action.Open
+                title={IS_WINDOWS ? "Open in Explorer" : "Open in Finder"}
+                target={project.path}
+                shortcut={Keyboard.Shortcut.Common.Open}
+              />
+            )}
+            <Action.ShowInFinder
+              path={project.path}
+              title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
+              shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
+            />
+            <Action.CopyToClipboard
+              title="Copy Path"
+              content={project.path}
+              shortcut={Keyboard.Shortcut.Common.CopyPath}
+            />
           </ActionPanel.Section>
           <ActionPanel.Section title="Organize">
             {recordsReady && (
@@ -487,26 +496,6 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               />
             )}
           </ActionPanel.Section>
-          <ActionPanel.Section title="File">
-            {project.kind === "folder" && (
-              <Action.Open
-                title={IS_WINDOWS ? "Open in Explorer" : "Open in Finder"}
-                target={project.path}
-                shortcut={Keyboard.Shortcut.Common.Open}
-              />
-            )}
-            <Action.OpenWith path={project.path} shortcut={Keyboard.Shortcut.Common.OpenWith} />
-            <Action.ShowInFinder
-              path={project.path}
-              title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
-              shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
-            />
-            <Action.CopyToClipboard
-              title="Copy Path"
-              content={project.path}
-              shortcut={Keyboard.Shortcut.Common.CopyPath}
-            />
-          </ActionPanel.Section>
           <ActionPanel.Section title="View">
             <Action
               title={isShowingDetail ? "Hide Details" : "Show Details"}
@@ -515,6 +504,8 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               onAction={() => setIsShowingDetail((showing) => !showing)}
             />
             <SortSubmenu sort={sort} onChange={setSort} />
+          </ActionPanel.Section>
+          <ActionPanel.Section>
             {manageLocations}
             {refresh}
             {preferences}
@@ -543,7 +534,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               <List.Dropdown.Item
                 key={location.id}
                 title={location.name}
-                icon={resolveLocationIcon(location)}
+                icon={locationIcon(location.id)}
                 value={`location:${location.id}`}
               />
             ))}

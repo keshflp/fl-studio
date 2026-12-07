@@ -109,7 +109,7 @@ export function ProjectContents({ directory, title }: { directory: string; title
               {entry.isDirectory ? (
                 <>
                   <Action.Push
-                    title="Open Folder"
+                    title="Open Directory"
                     icon={Icon.Folder}
                     target={<ProjectContents directory={entry.path} title={entry.name} />}
                   />

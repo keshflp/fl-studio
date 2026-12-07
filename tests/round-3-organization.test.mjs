@@ -40,22 +40,22 @@ function scan(id, path, projects, health = { status: "available" }) {
   };
 }
 
-test("normalizes tags and recognizes a record with only a blank note as empty", () => {
+test("normalizes tags and recognizes an empty record", () => {
   assert.deepEqual(normalizeTags(["  LoOP", " NEW\t \n IDEAS ", "", "Loop ", "new ideas", "Placed"]), [
     "loop",
     "new ideas",
     "placed",
   ]);
-  assert.equal(isEmptyRecord({ ...empty, note: " \n" }), true);
-  for (const values of [{ tags: ["wip"] }, { note: "draft" }, { pinned: true }]) {
+  assert.equal(isEmptyRecord(empty), true);
+  for (const values of [{ tags: ["wip"] }, { pinned: true }]) {
     assert.equal(isEmptyRecord({ ...empty, ...values }), false);
   }
 });
 
 test("parses stored records and normalizes tags when reading", () => {
-  const data = { ...album, note: "First draft", tags: [" WIP ", "first   draft"], pinned: true };
+  const data = { ...album, tags: [" WIP ", "first   draft"], pinned: true };
   assert.deepEqual(parseProjectRecords(JSON.stringify([data]), "Stored records"), [
-    { ...album, note: "First draft", tags: ["first draft", "wip"], pinned: true },
+    { ...album, tags: ["first draft", "wip"], pinned: true },
   ]);
   assert.deepEqual(parseProjectRecords("[]", "Stored records"), []);
 });
@@ -72,7 +72,6 @@ test("rejects invalid JSON, wrong field types, unsafe paths, and duplicate IDs",
     { relativePath: "/elsewhere" },
     { relativePath: "folder/../elsewhere" },
     { tags: [false] },
-    { note: null },
     { pinned: 1 },
     { updatedAt: "yesterday" },
   ]) {
@@ -180,19 +179,18 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
     locationId: "library",
     name: "Loose",
     tags: ["loop"],
-    note: undefined,
     pinned: false,
     updatedAt: 20,
   });
   assert.notEqual(created[1].id, project.id);
   assert.doesNotThrow(() => parseProjectRecords(JSON.stringify(created), "Stored records"));
 
-  const updated = upsertProjectRecord(created, project, root, { ...empty, note: "First\n  draft" }, undefined, 21);
+  const updated = upsertProjectRecord(created, project, root, { ...empty, pinned: true }, undefined, 21);
   assert.equal(updated.length, 2);
   assert.equal(updated[1].id, created[1].id);
   assert.equal(updated[1].updatedAt, 21);
-  assert.equal(updated[1].note, "First\n  draft");
-  assert.deepEqual(upsertProjectRecord(updated, project, root, { ...empty, tags: [" "], note: "\n" }), [album]);
+  assert.equal(updated[1].pinned, true);
+  assert.deepEqual(upsertProjectRecord(updated, project, root, { ...empty, tags: [" "] }), [album]);
   assert.deepEqual(upsertProjectRecord([album], project, root, empty), [album]);
 
   const updatedAfterMove = upsertProjectRecord([album], project, root, { ...empty, pinned: true }, album, 22);

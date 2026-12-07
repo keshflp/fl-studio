@@ -22,13 +22,13 @@ import { useLocations } from "../hooks/use-locations.js";
 import { canPreview } from "../lib/audio-player.js";
 import { playAudioPreview, stopAudioPreview } from "../lib/audio-preview-state.js";
 import { AUDIO_SCAN_CAP, scanAllLocationsAudio } from "../lib/audio-scanner.js";
-import { resolveLocationIcon } from "../lib/location-icons.js";
 import { listFlpFiles, type DiscoveredProject } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
 import type { Location } from "../models/location.js";
 import {
   errorMessage,
   getProjectLocations,
+  locationIcon,
   openProject,
   PRIMARY_LOCATION_ID,
   resolvePrimaryLocation,
@@ -224,7 +224,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                   <List.Dropdown.Item
                     key={location.id}
                     title={location.name}
-                    icon={resolveLocationIcon(location)}
+                    icon={locationIcon(location.id)}
                     value={`location:${location.id}`}
                   />
                 ))}
@@ -254,7 +254,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
             <ActionPanel>
               {scopeProject?.kind === "folder" && (
                 <Action.Push
-                  title="Open Folder"
+                  title="Open Directory"
                   icon={Icon.Folder}
                   target={<ProjectContents directory={scopeProject.path} title={scopeProject.name} />}
                 />
@@ -406,6 +406,8 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                             onAction={() => setIsShowingDetail((showing) => !showing)}
                           />
                           <SortSubmenu sort={sort} onChange={setSort} />
+                        </ActionPanel.Section>
+                        <ActionPanel.Section>
                           {!isScoped && manageLocations}
                           {refresh}
                           {!isScoped && preferences}

@@ -22,6 +22,10 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
 }
 
+export function locationIcon(locationId: string): string | undefined {
+  return locationId === PRIMARY_LOCATION_ID ? "fl-studio.png" : undefined;
+}
+
 export function revealFileAction(path: string): Toast.ActionOptions {
   return {
     title: process.platform === "win32" ? "Show in Explorer" : "Show in Finder",
@@ -48,7 +52,6 @@ export async function resolvePrimaryLocation(): Promise<PrimaryLocationResolutio
       id: PRIMARY_LOCATION_ID,
       name: "FL Studio Projects",
       path: resolved.path,
-      icon: "fl-studio",
     },
     source: resolved.source,
     resolved,

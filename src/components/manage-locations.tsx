@@ -17,11 +17,10 @@ import { LocationForm } from "./location-form.js";
 import { useLocations } from "../hooks/use-locations.js";
 import type { PrimaryProjectsSource } from "../lib/fl-studio-paths.js";
 import { scanLocationSummary } from "../lib/fs-scan.js";
-import { getLocationIconLabel, resolveLocationIcon } from "../lib/location-icons.js";
 import type { PathHealth } from "../lib/paths.js";
 import { DEFAULT_PROJECT_SCAN_DEPTH } from "../lib/project-scanner.js";
 import type { Location } from "../models/location.js";
-import { errorMessage, resolvePrimaryLocation } from "../utils.js";
+import { errorMessage, locationIcon, resolvePrimaryLocation } from "../utils.js";
 
 const STATUS_LABELS = {
   available: "Available",
@@ -35,6 +34,8 @@ const SOURCE_LABELS = {
   "fl-studio-config": "Auto-detected from FL Studio",
   "default-path": "Default FL Studio folder",
 } satisfies Record<PrimaryProjectsSource, string>;
+
+const IS_WINDOWS = process.platform === "win32";
 
 type ManageLocationsProps = {
   onLocationsChanged?: () => Promise<void> | void;
@@ -204,7 +205,7 @@ function LocationListItem({
   return (
     <List.Item
       id={location.id}
-      icon={resolveLocationIcon(location, health?.status === "available")}
+      icon={locationIcon(location.id)}
       title={location.name}
       keywords={[location.path]}
       accessories={
@@ -238,22 +239,27 @@ function LocationListItem({
               target={<LocationForm locations={allLocations} onSave={addLocation} />}
             />
           </ActionPanel.Section>
-          <ActionPanel.Section>
-            <Action.ShowInFinder
-              path={location.path}
-              title={process.platform === "win32" ? "Show in Explorer" : "Show in Finder"}
+          <ActionPanel.Section title="File">
+            <Action.Open
+              title={IS_WINDOWS ? "Open in Explorer" : "Open in Finder"}
+              target={location.path}
+              shortcut={Keyboard.Shortcut.Common.Open}
             />
-            <Action.Open title="Open Folder" target={location.path} />
-            <Action.CopyToClipboard title="Copy Path" content={location.path} />
+            <Action.ShowInFinder path={location.path} title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"} />
+            <Action.CopyToClipboard
+              title="Copy Path"
+              content={location.path}
+              shortcut={Keyboard.Shortcut.Common.CopyPath}
+            />
+          </ActionPanel.Section>
+          <ActionPanel.Section>
             <Action
               title="Refresh Counts"
               icon={Icon.ArrowClockwise}
               shortcut={Keyboard.Shortcut.Common.Refresh}
               onAction={revalidate}
             />
-          </ActionPanel.Section>
-          {!isPrimary && (
-            <ActionPanel.Section>
+            {!isPrimary && (
               <Action
                 title="Remove Location"
                 icon={Icon.Trash}
@@ -261,8 +267,8 @@ function LocationListItem({
                 shortcut={Keyboard.Shortcut.Common.Remove}
                 onAction={confirmRemoval}
               />
-            </ActionPanel.Section>
-          )}
+            )}
+          </ActionPanel.Section>
         </ActionPanel>
       }
       detail={
@@ -273,7 +279,6 @@ function LocationListItem({
               {primarySource && <List.Item.Detail.Metadata.Label title="Source" text={SOURCE_LABELS[primarySource]} />}
               {unavailableReason && <List.Item.Detail.Metadata.Label title="Reason" text={unavailableReason} />}
               <List.Item.Detail.Metadata.Label title="Path" text={location.path} />
-              <List.Item.Detail.Metadata.Label title="Icon" text={getLocationIconLabel(location.icon)} />
               <List.Item.Detail.Metadata.Separator />
               <List.Item.Detail.Metadata.Label title="Projects" text={projectCount} />
               <List.Item.Detail.Metadata.Label title="Audio Files" text={audioCount} />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import fs, { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
-import { registerHooks, syncBuiltinESMExports } from "node:module";
+import fs, { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -146,66 +146,5 @@ test("a child directory read failure leaves other projects visible", async (t) =
   } finally {
     mock.mock.restore();
     syncBuiltinESMExports();
-  }
-});
-
-test("location icons use the native folder when available and keep explicit choices offline", async () => {
-  // Node tests run outside Raycast. Supply the Icon enum values from the installed SDK declarations.
-  const declarations = await readFile(
-    new URL("../node_modules/@raycast/api/types/index.d.ts", import.meta.url),
-    "utf8",
-  );
-  const iconEnum = declarations.match(/export declare enum Icon \{([\s\S]+?)\r?\n\}/);
-  assert.ok(iconEnum, "The installed SDK declares Icon");
-  const icons = Object.fromEntries(
-    Array.from(iconEnum[1].matchAll(/^\s*(\w+) = "([^"]+)"/gm), ([, name, value]) => [name, value]),
-  );
-  const iconHelper = new URL("../src/lib/location-icons.ts", import.meta.url);
-  const iconModule = `data:text/javascript,${encodeURIComponent(`export const Icon = ${JSON.stringify(icons)}`)}`;
-  const hook = registerHooks({
-    resolve(specifier, context, nextResolve) {
-      if (specifier === "@raycast/api" && context.parentURL === iconHelper.href) {
-        return { url: iconModule, shortCircuit: true };
-      }
-      return nextResolve(specifier, context);
-    },
-  });
-  try {
-    const { LOCATION_ICON_OPTIONS, getLocationIconLabel, resolveLocationIcon } = await import(iconHelper.href);
-    const path = "/Projects";
-    const expected = [
-      ["folder", "Folder", icons.Folder],
-      ["fl-studio", "FL Studio", "fl-studio.png"],
-      ["google-drive", "Google Drive", icons.Cloud],
-      ["onedrive", "OneDrive", icons.Cloud],
-      ["icloud", "iCloud", icons.Cloud],
-      ["dropbox", "Dropbox", icons.Box],
-      ["hard-drive", "Hard Drive", icons.HardDrive],
-      ["desktop", "Desktop", icons.Desktop],
-      ["computer", "Computer", icons.ComputerChip],
-      ["phone", "Phone", icons.Mobile],
-      ["devices", "Devices", icons.Monitor],
-      ["network", "Network", icons.Network],
-      ["cloud", "Cloud", icons.Cloud],
-      ["archive", "Archive", icons.Tray],
-      ["trash", "Trash", icons.Trash],
-    ];
-    assert.deepEqual(
-      LOCATION_ICON_OPTIONS.map(({ value, title, icon }) => [value, title, icon]),
-      expected,
-    );
-    for (const [icon, title, image] of expected) {
-      assert.equal(typeof image, "string");
-      assert.equal(getLocationIconLabel(icon), title);
-      assert.deepEqual(resolveLocationIcon({ path, icon }), icon === "folder" ? { fileIcon: path } : image);
-      assert.equal(resolveLocationIcon({ path, icon }, false), image);
-    }
-    for (const icon of [undefined, "unknown"]) {
-      assert.equal(getLocationIconLabel(icon), "Folder");
-      assert.deepEqual(resolveLocationIcon({ path, icon }), { fileIcon: path });
-      assert.equal(resolveLocationIcon({ path, icon }, false), icons.Folder);
-    }
-  } finally {
-    hook.deregister();
   }
 });
