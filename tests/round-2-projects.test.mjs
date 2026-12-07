@@ -349,7 +349,7 @@ test("search tiers rank exact, word prefix, substring, subsequence, and one-edit
   assert.equal(scoreTokenAgainstText("ferrxrx", "ferrari"), 0);
 
   const input = names.toReversed().map((name, index) => project(name, 100 - index));
-  const results = filterAndSortProjects(input, "rari", "newest");
+  const results = filterAndSortProjects(input, "rari", { field: "date", direction: "desc" });
   assert.deepEqual(
     results.map(({ name }) => name),
     names.slice(0, -1),
@@ -369,19 +369,23 @@ test("each search token can match a different field and all tokens must match", 
     locationName: "Archive",
     extraTerms: ["winter"],
   });
-  assert.deepEqual(filterAndSortProjects([another, target], " ARCHIVE   RARI vocal SUMMER ", "oldest"), [target]);
-  assert.deepEqual(filterAndSortProjects([another, target], "rari zzzz", "newest"), []);
+  assert.deepEqual(
+    filterAndSortProjects([another, target], " ARCHIVE   RARI vocal SUMMER ", { field: "date", direction: "asc" }),
+    [target],
+  );
+  assert.deepEqual(filterAndSortProjects([another, target], "rari zzzz", { field: "date", direction: "desc" }), []);
 });
 
-test("empty searches and score ties use the requested sort order without changing the input", () => {
+test("empty searches and score ties use the requested sort field and direction without changing the input", () => {
   const newest = project("Bass Zebra", 30);
   const oldest = project("Bass Orion", 10);
   const alpha = project("Bass Alpha", 20);
   const input = [newest, oldest, alpha];
   for (const query of ["", "  ", "bass"]) {
-    assert.deepEqual(filterAndSortProjects(input, query, "newest"), [newest, alpha, oldest]);
-    assert.deepEqual(filterAndSortProjects(input, query, "oldest"), [oldest, alpha, newest]);
-    assert.deepEqual(filterAndSortProjects(input, query, "name"), [alpha, oldest, newest]);
+    assert.deepEqual(filterAndSortProjects(input, query, { field: "date", direction: "desc" }), [newest, alpha, oldest]);
+    assert.deepEqual(filterAndSortProjects(input, query, { field: "date", direction: "asc" }), [oldest, alpha, newest]);
+    assert.deepEqual(filterAndSortProjects(input, query, { field: "name", direction: "asc" }), [alpha, oldest, newest]);
+    assert.deepEqual(filterAndSortProjects(input, query, { field: "name", direction: "desc" }), [newest, oldest, alpha]);
   }
   assert.deepEqual(input, [newest, oldest, alpha]);
 });

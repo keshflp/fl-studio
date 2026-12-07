@@ -1,4 +1,11 @@
-export type ProjectSortOrder = "newest" | "oldest" | "name";
+export type ProjectSortField = "date" | "name";
+export type ProjectSortDirection = "desc" | "asc";
+export type ProjectSort = {
+  field: ProjectSortField;
+  direction: ProjectSortDirection;
+};
+
+export const DEFAULT_PROJECT_SORT: ProjectSort = { field: "date", direction: "desc" };
 
 export type SearchableProject = {
   name: string;
@@ -6,7 +13,7 @@ export type SearchableProject = {
   files: { name: string }[];
   extraTerms?: string[];
   tags?: string[];
-  favorite?: boolean;
+  pinned?: boolean;
 };
 
 function isSubsequence(token: string, text: string): boolean {
@@ -71,23 +78,33 @@ function scoreTag(token: string, tags: string[]): number {
   return tags.some((tag) => tag.startsWith(token)) ? 800 : 0;
 }
 
+export function compareBySort<T extends { name: string; modifiedAt: number; pinned?: boolean }>(
+  a: T,
+  b: T,
+  sort: ProjectSort,
+): number {
+  const byPinned = Number(b.pinned === true) - Number(a.pinned === true);
+  if (byPinned) return byPinned;
+  const byNameAsc = a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en");
+  const byDateDesc = b.modifiedAt - a.modifiedAt;
+  if (sort.field === "name") {
+    const byName = sort.direction === "desc" ? -byNameAsc : byNameAsc;
+    return byName || byDateDesc;
+  }
+  const byDate = sort.direction === "asc" ? -byDateDesc : byDateDesc;
+  return byDate || byNameAsc;
+}
+
 export function filterAndSortProjects<T extends SearchableProject & { modifiedAt: number }>(
   projects: T[],
   query: string,
-  sortOrder: ProjectSortOrder,
+  sort: ProjectSort = DEFAULT_PROJECT_SORT,
 ): T[] {
   const tokens = normalizeSearchText(query)
     .trim()
     .split(/\s+/u)
     .filter((token) => token && token !== "#");
-  const compare = (a: T, b: T) => {
-    const byFavorite = Number(b.favorite === true) - Number(a.favorite === true);
-    if (byFavorite) return byFavorite;
-    const byName = a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en");
-    const newestFirst = b.modifiedAt - a.modifiedAt;
-    if (sortOrder === "name") return byName || newestFirst;
-    return (sortOrder === "oldest" ? -newestFirst : newestFirst) || byName;
-  };
+  const compare = (a: T, b: T) => compareBySort(a, b, sort);
   if (tokens.length === 0) return projects.toSorted(compare);
 
   const matches = [];

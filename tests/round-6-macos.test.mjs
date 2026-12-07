@@ -63,7 +63,7 @@ const record = {
   relativePath: "2026/Café",
   name: "Café",
   tags: ["draft"],
-  favorite: false,
+  pinned: false,
   updatedAt: 1,
 };
 
@@ -129,7 +129,10 @@ for (const [field, values] of Object.entries({
       const base = { name: "Demo", locationName: "Library", files: [] };
       const older = { ...base, ...values(query), modifiedAt: 1 };
       const newer = { ...base, ...values(opposite.toUpperCase()), modifiedAt: 2 };
-      assert.deepEqual(filterAndSortProjects([older, newer], `  ${query.toUpperCase()}  `, "newest"), [newer, older]);
+      assert.deepEqual(
+        filterAndSortProjects([older, newer], `  ${query.toUpperCase()}  `, { field: "date", direction: "desc" }),
+        [newer, older],
+      );
     }
   });
 }
@@ -139,7 +142,10 @@ test("matches NFC-equivalent #tags in both directions and ranks exact tags above
     const base = { name: "Demo", locationName: "Library", files: [] };
     const exact = { ...base, tags: [tag.toUpperCase()], modifiedAt: 1 };
     const prefix = { ...base, tags: [`${tag} ideas`], modifiedAt: 2 };
-    assert.deepEqual(filterAndSortProjects([prefix, exact], `#${query}`, "newest"), [exact, prefix]);
+    assert.deepEqual(
+      filterAndSortProjects([prefix, exact], `#${query}`, { field: "date", direction: "desc" }),
+      [exact, prefix],
+    );
   }
 });
 

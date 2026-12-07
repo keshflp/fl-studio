@@ -17,17 +17,16 @@ export function ProjectDetailsForm({ projectName, record, knownTags, onSave }: P
   const submitting = useRef(false);
   const { handleSubmit, itemProps } = useForm({
     initialValues: {
-      favorite: record?.favorite ?? false,
-      tags: record?.tags ?? [],
-      newTags: "",
+      pinned: record?.pinned ?? false,
+      tags: record?.tags.join(", ") ?? "",
       note: record?.note ?? "",
     },
-    onSubmit: async ({ favorite, tags, newTags, note }) => {
+    onSubmit: async ({ pinned, tags, note }) => {
       if (submitting.current) return false;
       submitting.current = true;
       setIsSubmitting(true);
       try {
-        await onSave({ favorite, tags: [...tags, ...newTags.split(",")], note });
+        await onSave({ pinned, tags: tags.split(","), note });
       } catch (error) {
         await showToast({
           style: Toast.Style.Failure,
@@ -43,6 +42,8 @@ export function ProjectDetailsForm({ projectName, record, knownTags, onSave }: P
     },
   });
 
+  const existingTagsHint = knownTags.length > 0 ? `Existing tags: ${knownTags.join(", ")}` : undefined;
+
   return (
     <Form
       isLoading={isSubmitting}
@@ -53,13 +54,13 @@ export function ProjectDetailsForm({ projectName, record, knownTags, onSave }: P
         </ActionPanel>
       }
     >
-      <Form.Checkbox label="Favorite" {...itemProps.favorite} />
-      <Form.TagPicker title="Tags" {...itemProps.tags}>
-        {knownTags.map((tag) => (
-          <Form.TagPicker.Item key={tag} value={tag} title={tag} />
-        ))}
-      </Form.TagPicker>
-      <Form.TextField title="New Tags" placeholder="Comma separated" {...itemProps.newTags} />
+      <Form.Checkbox label="Pinned" {...itemProps.pinned} />
+      <Form.TextField
+        title="Tags"
+        placeholder="Comma-separated tags (e.g. loop, bounce)"
+        info={existingTagsHint}
+        {...itemProps.tags}
+      />
       <Form.TextArea title="Note" {...itemProps.note} />
     </Form>
   );

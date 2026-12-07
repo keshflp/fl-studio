@@ -6,9 +6,9 @@ Find, open, and preview FL Studio projects and audio files on macOS and Windows.
 
 | Command | What it does |
 | --- | --- |
-| **Open Latest Project** | Opens the most recently modified `.flp` across your locations and displays its BPM when readable. |
-| **Search Projects** | Searches and filters projects, opens the latest or any saved version, inspects `.flp` metadata (BPM, FL Studio version, title, artist, genre, comments), and organizes projects with favorites, tags, and notes. |
-| **Browse Audio** | Recursively searches audio files across your locations, inspects audio metadata, previews playback inline, opens the associated project, and copies files or paths. |
+| **Open Latest Project** | Opens the most recently modified `.flp` across your locations. |
+| **Search Projects** | Searches and filters projects with a dedicated **Pinned** section, browses project folder contents (`Cmd+Enter` / `Ctrl+Enter`) or project audio, opens specific `.flp` versions, inspects `.flp` metadata, and organizes projects with pins, custom tags, and notes. |
+| **Browse Audio** | Recursively searches audio files across your locations: `Enter` copies the file to clipboard, `Cmd+Enter` opens in the default app, `Cmd+Y` opens Raycast Quick Look on macOS (or inline preview on Windows), plus direct **Open Project** and **Go to Project** actions. |
 
 ## Setup
 
@@ -27,12 +27,8 @@ Zero configuration is required for most FL Studio installs:
 
 ## Audio Preview
 
-| OS | Player | Formats offered by **Play Preview** |
-| --- | --- | --- |
-| macOS | `/usr/bin/afplay` | `.wav`, `.aif`, `.aiff`, `.aifc`, `.mp3`, `.m4a`, `.aac`, `.flac` |
-| Windows | PowerShell WPF `MediaPlayer` | `.wav`, `.aif`, `.aiff`, `.aifc`, `.flac`, `.mp3`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.wma` |
-
-Use **Stop Preview** (`Cmd+.` on macOS / `Ctrl+.` on Windows) to stop playback, or **Open in Default App** for formats without inline preview.
+- **macOS**: Native Raycast Quick Look (`Cmd+Y`) for inline audio playback and scrubbing.
+- **Windows**: PowerShell WPF `MediaPlayer` (`Play Preview` / `Stop Preview` with `Ctrl+.`), plus `Open in Default App`.
 
 ## Privacy
 

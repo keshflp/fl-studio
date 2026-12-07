@@ -1,15 +1,8 @@
-import { openExtensionPreferences, showHUD, showToast, Toast } from "@raycast/api";
-import { parseFlpFile } from "./lib/flp-parser.js";
+import { open, openExtensionPreferences, showHUD, showToast, Toast } from "@raycast/api";
 import { scanAllLocationsProjects } from "./lib/project-scanner.js";
-import { filterAndSortProjects } from "./lib/project-search.js";
+import { DEFAULT_PROJECT_SORT, filterAndSortProjects } from "./lib/project-search.js";
 import { loadLocations } from "./repositories/locations.js";
-import {
-  errorMessage,
-  getProjectLocations,
-  openProject,
-  PRIMARY_LOCATION_ID,
-  resolvePrimaryLocation,
-} from "./utils.js";
+import { errorMessage, getProjectLocations, PRIMARY_LOCATION_ID, resolvePrimaryLocation } from "./utils.js";
 
 export default async function Command() {
   try {
@@ -27,7 +20,7 @@ export default async function Command() {
     const [latest] = filterAndSortProjects(
       scans.flatMap(({ projects }) => projects),
       "",
-      "newest",
+      DEFAULT_PROJECT_SORT,
     );
 
     if (!latest) {
@@ -37,11 +30,8 @@ export default async function Command() {
       throw new Error(message);
     }
 
-    const metadata = await parseFlpFile(latest.latestFile.path);
-    await openProject(latest.latestFile.path);
-    await showHUD(
-      metadata?.bpm === undefined ? `Opened ${latest.name}` : `Opened ${latest.name} (${metadata.bpm} BPM)`,
-    );
+    await open(latest.latestFile.path);
+    await showHUD(`Opened ${latest.name}`);
   } catch (error) {
     await showToast({
       style: Toast.Style.Failure,

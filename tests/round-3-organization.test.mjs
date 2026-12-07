@@ -19,7 +19,7 @@ const [
   import("../src/lib/project-search.ts"),
 ]);
 
-const empty = { tags: [], favorite: false };
+const empty = { tags: [], pinned: false };
 const album = {
   ...empty,
   id: "889e651f-a887-423d-a2cd-7906982b3674",
@@ -47,15 +47,25 @@ test("normalizes tags and recognizes a record with only a blank note as empty", 
     "placed",
   ]);
   assert.equal(isEmptyRecord({ ...empty, note: " \n" }), true);
-  for (const values of [{ tags: ["wip"] }, { note: "draft" }, { favorite: true }]) {
+  for (const values of [{ tags: ["wip"] }, { note: "draft" }, { pinned: true }]) {
     assert.equal(isEmptyRecord({ ...empty, ...values }), false);
   }
 });
 
-test("parses stored records, normalizes tags, and ignores legacy collaboratorIds", () => {
-  const data = { ...album, note: "First draft", tags: [" WIP ", "first   draft"], collaboratorIds: ["c1"] };
-  assert.deepEqual(parseProjectRecords(JSON.stringify([data]), "Stored records"), [
-    { ...album, note: "First draft", tags: ["first draft", "wip"] },
+test("parses stored records, normalizes tags, and migrates legacy favorite/collaboratorIds fields", () => {
+  const legacy = {
+    id: album.id,
+    locationId: album.locationId,
+    relativePath: album.relativePath,
+    name: album.name,
+    note: "First draft",
+    tags: [" WIP ", "first   draft"],
+    favorite: true,
+    collaboratorIds: ["c1"],
+    updatedAt: album.updatedAt,
+  };
+  assert.deepEqual(parseProjectRecords(JSON.stringify([legacy]), "Stored records"), [
+    { ...album, note: "First draft", tags: ["first draft", "wip"], pinned: true },
   ]);
   assert.deepEqual(parseProjectRecords("[]", "Stored records"), []);
 });
@@ -73,7 +83,7 @@ test("rejects invalid JSON, wrong field types, unsafe paths, and duplicate IDs",
     { relativePath: "folder/../elsewhere" },
     { tags: [false] },
     { note: null },
-    { favorite: 1 },
+    { pinned: 1 },
     { updatedAt: "yesterday" },
   ]) {
     assert.throws(() => parse(JSON.stringify([{ ...album, ...data }])), /Stored records.*unexpected shape.*left unchanged/);
@@ -118,7 +128,7 @@ test("keeps loose project metadata attached when the location root moves", async
   await writeFile(join(oldRoot, "Sketch.flp"), "");
   const location = { id: "library", name: "Library", path: oldRoot };
   const original = await scanLocationProjects(location);
-  const records = upsertProjectRecord([], original.projects[0], oldRoot, { ...empty, favorite: true });
+  const records = upsertProjectRecord([], original.projects[0], oldRoot, { ...empty, pinned: true });
   assert.equal(records[0].relativePath, "Sketch.flp");
 
   await rename(oldRoot, newRoot);
@@ -181,7 +191,7 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
     name: "Loose",
     tags: ["loop"],
     note: undefined,
-    favorite: false,
+    pinned: false,
     updatedAt: 20,
   });
   assert.notEqual(created[1].id, project.id);
@@ -195,7 +205,7 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
   assert.deepEqual(upsertProjectRecord(updated, project, root, { ...empty, tags: [" "], note: "\n" }), [album]);
   assert.deepEqual(upsertProjectRecord([album], project, root, empty), [album]);
 
-  const updatedAfterMove = upsertProjectRecord([album], project, root, { ...empty, favorite: true }, album, 22);
+  const updatedAfterMove = upsertProjectRecord([album], project, root, { ...empty, pinned: true }, album, 22);
   assert.deepEqual(updatedAfterMove.map(({ id, relativePath }) => [id, relativePath]), [[album.id, "Loose.flp"]]);
 });
 
@@ -204,45 +214,48 @@ function searchable(name, modifiedAt, fields = {}) {
 }
 
 test("matches #tokens only against exact or prefix tags and ignores a bare #", () => {
-  const prefix = searchable("Ideas", 3, { tags: ["placed soon"], favorite: true });
+  const prefix = searchable("Ideas", 3, { tags: ["placed soon"], pinned: true });
   const exact = searchable("Track", 1, { tags: ["placed"] });
   const inText = searchable("Placed", 2, { extraTerms: ["placed"], tags: ["unplaced", "plcaed"] });
   const projects = [prefix, inText, exact];
-  assert.deepEqual(filterAndSortProjects(projects, "#PLACED #", "newest"), [exact, prefix]);
-  assert.deepEqual(filterAndSortProjects(projects, "#pla", "newest"), [prefix, exact]);
-  assert.deepEqual(filterAndSortProjects(projects, "#laced", "newest"), []);
-  assert.deepEqual(filterAndSortProjects(projects, "#plca", "newest"), [inText]);
-  assert.deepEqual(filterAndSortProjects(projects, "#", "newest"), [prefix, inText, exact]);
+  const sort = { field: "date", direction: "desc" };
+  assert.deepEqual(filterAndSortProjects(projects, "#PLACED #", sort), [exact, prefix]);
+  assert.deepEqual(filterAndSortProjects(projects, "#pla", sort), [prefix, exact]);
+  assert.deepEqual(filterAndSortProjects(projects, "#laced", sort), []);
+  assert.deepEqual(filterAndSortProjects(projects, "#plca", sort), [inText]);
+  assert.deepEqual(filterAndSortProjects(projects, "#", sort), [prefix, inText, exact]);
 });
 
-test("searches tags, collaborator names, and notes alongside project names", () => {
+test("searches tags and notes alongside project names", () => {
   const target = searchable("John Ferrari", 20, {
     tags: ["starter"],
-    extraTerms: ["starter", "Kim Lee", "Needs a bridge"],
+    extraTerms: ["starter", "Needs a bridge"],
   });
   const another = searchable("John Ferrari Demo", 30, {
     tags: ["loop"],
-    extraTerms: ["loop", "Kim Lee", "Needs a bridge"],
+    extraTerms: ["loop", "Needs a bridge"],
   });
   const projects = [another, target];
-  assert.deepEqual(filterAndSortProjects(projects, "rari starter kim bridge", "newest"), [target]);
-  assert.deepEqual(filterAndSortProjects(projects, "#sta kim bridge rari", "newest"), [target]);
-  assert.deepEqual(filterAndSortProjects(projects, "#bridge", "newest"), []);
+  const sort = { field: "date", direction: "desc" };
+  assert.deepEqual(filterAndSortProjects(projects, "rari starter bridge", sort), [target]);
+  assert.deepEqual(filterAndSortProjects(projects, "#sta bridge rari", sort), [target]);
+  assert.deepEqual(filterAndSortProjects(projects, "#bridge", sort), []);
 });
 
-test("favorite projects come first under each sort order, with search score taking priority", () => {
+test("pinned projects come first under each sort mode, with search score taking priority", () => {
   const exact = searchable("Bass", 50);
-  const old = searchable("Bass Zebra", 10, { favorite: true });
-  const recent = searchable("Bass Amber", 40, { favorite: true });
+  const old = searchable("Bass Zebra", 10, { pinned: true });
+  const recent = searchable("Bass Amber", 40, { pinned: true });
   const normal = searchable("Bass Bronze", 20);
   const projects = [normal, old, exact, recent];
-  for (const [order, first, second, rest] of [
-    ["newest", recent, old, [exact, normal]],
-    ["oldest", old, recent, [normal, exact]],
-    ["name", recent, old, [exact, normal]],
+  for (const [sort, first, second, rest] of [
+    [{ field: "date", direction: "desc" }, recent, old, [exact, normal]],
+    [{ field: "date", direction: "asc" }, old, recent, [normal, exact]],
+    [{ field: "name", direction: "asc" }, recent, old, [exact, normal]],
+    [{ field: "name", direction: "desc" }, old, recent, [normal, exact]],
   ]) {
-    assert.deepEqual(filterAndSortProjects(projects, "", order), [first, second, ...rest]);
-    assert.deepEqual(filterAndSortProjects(projects, "bass", order), [exact, first, second, normal]);
+    assert.deepEqual(filterAndSortProjects(projects, "", sort), [first, second, ...rest]);
+    assert.deepEqual(filterAndSortProjects(projects, "bass", sort), [exact, first, second, normal]);
   }
   assert.deepEqual(projects, [normal, old, exact, recent]);
 });
