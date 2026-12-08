@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioBrowser } from "./audio-browser.js";
 import { ManageLocations } from "./manage-locations.js";
 import { ProjectContents } from "./project-contents.js";
-import { OpenProjectAction, ProjectVersions } from "./project-versions.js";
+import { OpenProjectAction, ProjectVersionsSubmenu } from "./project-versions.js";
 import { SortSubmenu } from "./sort-submenu.js";
 import { useLocations } from "../hooks/use-locations.js";
 import { useProjectRecords } from "../hooks/use-project-records.js";
@@ -441,14 +441,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
                 target={<AudioBrowser scopeProject={project} />}
               />
             )}
-            {project.files.length > 1 && (
-              <Action.Push
-                title="Choose Version"
-                icon={Icon.Clock}
-                shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "v" }}
-                target={<ProjectVersions project={project} />}
-              />
-            )}
+            {project.files.length > 1 && <ProjectVersionsSubmenu project={project} />}
           </ActionPanel.Section>
           <ActionPanel.Section title="File">
             {project.kind === "folder" && (
