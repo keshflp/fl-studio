@@ -1,4 +1,4 @@
-import { closeMainWindow, getPreferenceValues, open, showInFinder, type Toast } from "@raycast/api";
+import { closeMainWindow, getPreferenceValues, open } from "@raycast/api";
 import {
   resolvePrimaryProjectsFolder,
   type PrimaryProjectsSource,
@@ -6,8 +6,6 @@ import {
 } from "./lib/fl-studio-paths.js";
 import { normalizePathForCompare } from "./lib/paths.js";
 import type { Location } from "./models/location.js";
-
-export { listAudioFiles, listFlpFiles, listProjectFolders, scanLocationSummary } from "./lib/fs-scan.js";
 
 export const PRIMARY_LOCATION_ID = "fl-studio-projects";
 
@@ -26,13 +24,16 @@ export function locationIcon(locationId: string): string | undefined {
   return locationId === PRIMARY_LOCATION_ID ? "fl-studio.png" : undefined;
 }
 
-export function revealFileAction(path: string): Toast.ActionOptions {
-  return {
-    title: process.platform === "win32" ? "Show in Explorer" : "Show in Finder",
-    onAction: async () => {
-      await showInFinder(path);
-    },
-  };
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index++;
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
 }
 
 export async function openProject(filePath: string): Promise<void> {

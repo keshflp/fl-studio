@@ -9,9 +9,11 @@ import "./ts-resolve.mjs";
 const [
   { normalizePathForCompare, pathsEqual, isSubpath, getPathHealth },
   { PRIMARY_IGNORED_FOLDERS, listFlpFiles, listAudioFiles, listProjectFolders, scanLocationSummary },
+  { parseLocationRecords },
 ] = await Promise.all([
   import("../src/lib/paths.ts"),
   import("../src/lib/fs-scan.ts"),
+  import("../src/repositories/location-records.ts"),
 ]);
 
 async function temporaryDirectory(t) {
@@ -147,4 +149,27 @@ test("a child directory read failure leaves other projects visible", async (t) =
     mock.mock.restore();
     syncBuiltinESMExports();
   }
+});
+
+test("parses saved location records and rejects invalid shapes and duplicate IDs", () => {
+  const valid = [
+    { id: "gdrive", name: "Google Drive", path: "/Users/kesh/Drive" },
+    { id: "icloud", name: "iCloud", path: "/Users/kesh/iCloud" },
+  ];
+  assert.deepEqual(parseLocationRecords(JSON.stringify(valid), "Saved locations"), valid);
+  assert.deepEqual(parseLocationRecords("[]", "Saved locations"), []);
+  assert.throws(() => parseLocationRecords("{", "Saved locations"), /not valid JSON.*left unchanged/);
+  for (const bad of [
+    valid[0],
+    [{ id: "", name: "Drive", path: "/a" }],
+    [{ id: "1", name: "   ", path: "/a" }],
+    [{ id: "1", name: "Drive", path: "  " }],
+    [{ id: "1", name: "Drive", path: 42 }],
+  ]) {
+    assert.throws(() => parseLocationRecords(JSON.stringify(bad), "Saved locations"), /unexpected shape.*left unchanged/);
+  }
+  assert.throws(
+    () => parseLocationRecords(JSON.stringify([valid[0], { ...valid[1], id: valid[0].id }]), "Saved locations"),
+    /duplicate identities.*left unchanged/,
+  );
 });

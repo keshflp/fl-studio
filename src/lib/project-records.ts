@@ -110,3 +110,16 @@ export function upsertProjectRecord(
   };
   return stored ? records.map((record) => (record === stored ? next : record)) : [...records, next];
 }
+
+export function removeTagFromRecords(
+  records: readonly ProjectRecord[],
+  tag: string,
+  now = Date.now(),
+): ProjectRecord[] {
+  return records.flatMap((record) => {
+    if (!record.tags.includes(tag)) return [record];
+    const tags = record.tags.filter((item) => item !== tag);
+    if (isEmptyRecord({ tags, pinned: record.pinned, favorite: record.favorite })) return [];
+    return [{ ...record, tags, updatedAt: now }];
+  });
+}

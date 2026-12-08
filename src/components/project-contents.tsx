@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { SortSubmenu } from "./sort-submenu.js";
 import { AUDIO_FILE_EXTENSIONS } from "../lib/project-scanner.js";
 import { compareBySort, DEFAULT_PROJECT_SORT, type ProjectSort } from "../lib/project-search.js";
-import { errorMessage, openProject } from "../utils.js";
+import { errorMessage, formatFileSize, openProject } from "../utils.js";
 
 const IS_WINDOWS = process.platform === "win32";
 
@@ -19,18 +19,6 @@ type ContentEntry = {
   size: number;
   modifiedAt: number;
 };
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index++;
-  }
-  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
-}
 
 async function listDirectoryContents(directory: string): Promise<ContentEntry[]> {
   const entries = await readdir(directory, { withFileTypes: true });

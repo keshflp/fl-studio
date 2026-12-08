@@ -23,15 +23,10 @@ import { useLocations } from "../hooks/use-locations.js";
 import { useProjectRecords } from "../hooks/use-project-records.js";
 import { readFlpMetadata } from "../lib/flp-parser.js";
 import { pathsEqual } from "../lib/paths.js";
-import { matchProjectRecords, upsertProjectRecord } from "../lib/project-records.js";
+import { matchProjectRecords, removeTagFromRecords, upsertProjectRecord } from "../lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
-import {
-  isEmptyRecord,
-  normalizeTags,
-  type ProjectRecord,
-  type ProjectRecordValues,
-} from "../models/project-record.js";
+import { normalizeTags, type ProjectRecord, type ProjectRecordValues } from "../models/project-record.js";
 import {
   errorMessage,
   getProjectLocations,
@@ -333,14 +328,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     if (!confirmed) return;
 
     try {
-      await saveRecords((current) =>
-        current.flatMap((record) => {
-          if (!record.tags.includes(tag)) return [record];
-          const tags = record.tags.filter((item) => item !== tag);
-          if (isEmptyRecord({ tags, pinned: record.pinned, favorite: record.favorite })) return [];
-          return [{ ...record, tags, updatedAt: Date.now() }];
-        }),
-      );
+      await saveRecords((current) => removeTagFromRecords(current, tag));
       setFilter(ALL_LOCATIONS);
       await showToast({ style: Toast.Style.Success, title: `Deleted "${tag}"` });
     } catch (error) {

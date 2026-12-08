@@ -8,7 +8,7 @@ import "./ts-resolve.mjs";
 const [
   { isEmptyRecord, normalizeTags },
   { parseProjectRecords },
-  { matchProjectRecords, projectRecordKey, relativeProjectPath, upsertProjectRecord },
+  { matchProjectRecords, projectRecordKey, relativeProjectPath, removeTagFromRecords, upsertProjectRecord },
   { scanLocationProjects },
   { filterAndSortProjects },
 ] = await Promise.all([
@@ -197,6 +197,32 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
 
   const updatedAfterMove = upsertProjectRecord([album], project, root, { ...empty, pinned: true }, album, 22);
   assert.deepEqual(updatedAfterMove.map(({ id, relativePath }) => [id, relativePath]), [[album.id, "Loose.flp"]]);
+});
+
+test("removes a deleted tag across all records while preserving pinned and favorited records", () => {
+  const onlyTag = { ...album, tags: ["wip"], pinned: false, favorite: false };
+  const keptByFavorite = { ...album, id: anotherId, tags: ["wip"], pinned: false, favorite: true };
+  const keptByOtherTag = {
+    ...album,
+    id: "cc261064-5ea7-42ba-8a97-31a2f673dd24",
+    tags: ["beat", "wip"],
+    pinned: false,
+    favorite: false,
+  };
+  const untouched = {
+    ...album,
+    id: "dd261064-5ea7-42ba-8a97-31a2f673dd24",
+    tags: ["loop"],
+    pinned: true,
+    favorite: false,
+  };
+
+  const result = removeTagFromRecords([onlyTag, keptByFavorite, keptByOtherTag, untouched], "wip", 99);
+  assert.deepEqual(result, [
+    { ...keptByFavorite, tags: [], updatedAt: 99 },
+    { ...keptByOtherTag, tags: ["beat"], updatedAt: 99 },
+    untouched,
+  ]);
 });
 
 function searchable(name, modifiedAt, fields = {}) {

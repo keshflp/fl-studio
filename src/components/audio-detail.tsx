@@ -2,6 +2,7 @@ import { List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { formatFromExtension, readAudioMetadata } from "../lib/audio-metadata.js";
 import type { AudioFile } from "../lib/audio-scanner.js";
+import { formatFileSize } from "../utils.js";
 
 function formatDuration(seconds: number): string {
   const wholeSeconds = Math.floor(seconds);
@@ -20,7 +21,7 @@ export function AudioDetail({ file }: { file: AudioFile }) {
     ["Bit Depth", metadata?.bitDepth ? `${metadata.bitDepth}-bit` : undefined],
     ["Channels", channels === 1 ? "Mono" : channels === 2 ? "Stereo" : channels?.toString()],
     ["Bitrate", metadata?.bitrateKbps ? `${metadata.bitrateKbps} kbps` : undefined],
-    ["Size", `${(file.size / 1_000_000).toFixed(2)} MB`],
+    ["Size", formatFileSize(file.size)],
     ["Project", file.projectName],
     ["Last Modified", new Date(file.modifiedAt).toLocaleString()],
     ["Full Path", file.path],
