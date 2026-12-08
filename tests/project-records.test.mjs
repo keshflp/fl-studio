@@ -168,6 +168,14 @@ test("keeps an exact match but skips relinking when any location is unavailable"
   const result = matchProjectRecords([album, exact], scans, { platform: "darwin" });
   assert.deepEqual([...result.byProjectId], [[other.path, exact]]);
   assert.deepEqual(result.relinked, []);
+
+  const partialScans = [
+    { ...scan("library", "/library", []), incomplete: true },
+    scan("archive", "/archive", [{ path: "/archive/Album", name: "Album" }, other]),
+  ];
+  const partialResult = matchProjectRecords([album, exact], partialScans, { platform: "darwin" });
+  assert.deepEqual([...partialResult.byProjectId], [[other.path, exact]]);
+  assert.deepEqual(partialResult.relinked, []);
 });
 
 test("upserts normalized records with stable IDs and deletes empty records", () => {

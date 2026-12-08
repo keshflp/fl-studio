@@ -1,4 +1,5 @@
 import { closeMainWindow, getPreferenceValues, open } from "@raycast/api";
+import { homedir } from "node:os";
 import {
   resolvePrimaryProjectsFolder,
   type PrimaryProjectsSource,
@@ -22,6 +23,14 @@ export function errorMessage(error: unknown): string {
 
 export function locationIcon(locationId: string): string | undefined {
   return locationId === PRIMARY_LOCATION_ID ? "fl-studio.png" : undefined;
+}
+
+export function displayPath(path: string, home = homedir(), platform = process.platform): string {
+  if (platform === "win32" || !home) return path;
+  const trimmedHome = home.endsWith("/") ? home.slice(0, -1) : home;
+  if (path === trimmedHome) return "~";
+  if (path.startsWith(`${trimmedHome}/`)) return `~${path.slice(trimmedHome.length)}`;
+  return path;
 }
 
 export function formatFileSize(bytes: number): string {

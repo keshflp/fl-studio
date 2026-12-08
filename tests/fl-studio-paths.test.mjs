@@ -143,6 +143,30 @@ test("auto-detects custom FL Studio folder from Windows registry", async () => {
   });
 });
 
+test("expands environment variables in Windows REG_EXPAND_SZ registry values", async () => {
+  const queries = new Map([
+    ["HKCU\\Software\\Image-Line", ""],
+    [
+      "HKCU\\Software\\Image-Line\\Shared\\Paths::Shared data",
+      "    Shared data    REG_EXPAND_SZ    %USERPROFILE%\\OneDrive\\Image-Line\\\r\n",
+    ],
+  ]);
+
+  const result = await resolvePrimaryProjectsFolder({
+    platform: "win32",
+    homeDir: "C:\\Users\\demo",
+    env: { USERPROFILE: "C:\\Users\\demo" },
+    queryWindowsRegistryFn: async (key, valueName) => queries.get(valueName ? `${key}::${valueName}` : key) ?? null,
+    isDirectoryFn: async (candidate) => candidate === "C:\\Users\\demo\\OneDrive\\Image-Line\\FL Studio\\Projects",
+  });
+
+  assert.deepEqual(result, {
+    status: "found",
+    path: "C:\\Users\\demo\\OneDrive\\Image-Line\\FL Studio\\Projects",
+    source: "fl-studio-config",
+  });
+});
+
 test("falls back to standard Documents FL Studio Projects folder when config is missing", async () => {
   const expected = defaultFlStudioProjectsPath("darwin", "/Users/demo");
   const result = await resolvePrimaryProjectsFolder({

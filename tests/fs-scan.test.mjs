@@ -153,8 +153,8 @@ test("a child directory read failure leaves other projects visible", async (t) =
 
 test("parses saved location records and rejects invalid shapes and duplicate IDs", () => {
   const valid = [
-    { id: "gdrive", name: "Google Drive", path: "/Users/kesh/Drive" },
-    { id: "icloud", name: "iCloud", path: "/Users/kesh/iCloud" },
+    { id: "gdrive", name: "Google Drive", path: "/Users/demo/Drive" },
+    { id: "icloud", name: "iCloud", path: "/Users/demo/iCloud" },
   ];
   assert.deepEqual(parseLocationRecords(JSON.stringify(valid), "Saved locations"), valid);
   assert.deepEqual(parseLocationRecords("[]", "Saved locations"), []);

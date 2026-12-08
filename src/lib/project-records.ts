@@ -59,7 +59,7 @@ export function matchProjectRecords(
     else if (!byProjectId.has(match.project.id)) byProjectId.set(match.project.id, record);
   }
 
-  if (unmatched.length === 0 || scans.some(({ health }) => health.status !== "available")) {
+  if (unmatched.length === 0 || scans.some(({ health, incomplete }) => health.status !== "available" || incomplete)) {
     return { byProjectId, relinked };
   }
 

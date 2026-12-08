@@ -20,6 +20,7 @@ type ResolveOptions = {
   preferencePath?: string;
   platform?: NodeJS.Platform;
   homeDir?: string;
+  env?: NodeJS.ProcessEnv;
   readFileFn?: (path: string, encoding: BufferEncoding) => Promise<string>;
   isDirectoryFn?: (path: string) => Promise<boolean>;
   queryWindowsRegistryFn?: (key: string, valueName?: string) => Promise<string | null>;
@@ -155,12 +156,26 @@ export function parseMacRegXmlProjectsPaths(xml: string): string[] {
   return uniquePaths([...newProjectFolders.map(({ path }) => path), ...sharedDataPaths], "darwin");
 }
 
-export function parseWindowsRegQueryValue(output: string, valueName: string): string | null {
+function expandWindowsEnvVars(value: string, env: NodeJS.ProcessEnv): string {
+  const byLower = new Map<string, string>();
+  for (const [key, entry] of Object.entries(env)) {
+    if (entry !== undefined) byLower.set(key.toLowerCase(), entry);
+  }
+  return value.replace(/%([^%]+)%/gu, (match, name: string) => byLower.get(name.toLowerCase()) ?? match);
+}
+
+export function parseWindowsRegQueryValue(
+  output: string,
+  valueName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
   const escaped = valueName.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const pattern = new RegExp(`^\\s*${escaped}\\s+REG_(?:SZ|EXPAND_SZ)\\s+(.+?)\\s*$`, "imu");
+  const pattern = new RegExp(`^\\s*${escaped}\\s+(REG_(?:SZ|EXPAND_SZ))\\s+(.+?)\\s*$`, "imu");
   const match = pattern.exec(output);
-  const raw = match?.[1]?.trim();
-  return raw ? raw : null;
+  if (!match) return null;
+  const raw = match[2].trim();
+  if (!raw) return null;
+  return match[1].toUpperCase() === "REG_EXPAND_SZ" ? expandWindowsEnvVars(raw, env) : raw;
 }
 
 export function parseWindowsFlStudioSubkeys(output: string): string[] {
@@ -196,6 +211,7 @@ async function defaultQueryWindowsRegistry(key: string, valueName?: string): Pro
 
 async function detectWindowsConfigPaths(
   queryFn: (key: string, valueName?: string) => Promise<string | null>,
+  env: NodeJS.ProcessEnv,
 ): Promise<string[]> {
   const candidates: string[] = [];
   const rootOutput = await queryFn("HKCU\\Software\\Image-Line");
@@ -203,13 +219,13 @@ async function detectWindowsConfigPaths(
     const versionKeys = parseWindowsFlStudioSubkeys(rootOutput);
     for (const versionKey of versionKeys) {
       const generalOutput = await queryFn(`HKCU\\Software\\Image-Line\\${versionKey}\\General`, "NewProjectFolder");
-      const folder = generalOutput ? parseWindowsRegQueryValue(generalOutput, "NewProjectFolder") : null;
+      const folder = generalOutput ? parseWindowsRegQueryValue(generalOutput, "NewProjectFolder", env) : null;
       if (folder) candidates.push(folder);
     }
   }
 
   const sharedOutput = await queryFn("HKCU\\Software\\Image-Line\\Shared\\Paths", "Shared data");
-  const sharedData = sharedOutput ? parseWindowsRegQueryValue(sharedOutput, "Shared data") : null;
+  const sharedData = sharedOutput ? parseWindowsRegQueryValue(sharedOutput, "Shared data", env) : null;
   if (sharedData) {
     candidates.push(win32.join(sharedData, "FL Studio", "Projects"));
   }
@@ -224,6 +240,7 @@ export async function resolvePrimaryProjectsFolder({
   preferencePath,
   platform = process.platform,
   homeDir = homedir(),
+  env = process.env,
   readFileFn = readFile,
   isDirectoryFn = defaultIsDirectory,
   queryWindowsRegistryFn = defaultQueryWindowsRegistry,
@@ -249,7 +266,7 @@ export async function resolvePrimaryProjectsFolder({
       // Missing or unreadable reg.xml falls through to the standard OS default folder.
     }
   } else if (platform === "win32") {
-    for (const candidate of await detectWindowsConfigPaths(queryWindowsRegistryFn)) {
+    for (const candidate of await detectWindowsConfigPaths(queryWindowsRegistryFn, env)) {
       checkedPaths.push(candidate);
       if (await isDirectoryFn(candidate)) {
         return { status: "found", path: candidate, source: "fl-studio-config" };

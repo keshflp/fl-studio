@@ -6,7 +6,7 @@ Find, open, and preview FL Studio projects and audio files on macOS and Windows.
 
 | Command | What it does |
 | --- | --- |
-| **Open Latest Project** | Opens the most recently modified `.flp` across your locations. |
+| **Open Latest Project** | Opens the most recently modified discovered `.flp` across your locations. |
 | **Search Projects** | Searches and filters projects by location, favorites, or tag with a dedicated **Pinned** section, opens project directories (`Cmd+Enter` / `Ctrl+Enter`) or project audio (`Cmd+G` / `Ctrl+G`), opens specific `.flp` versions, inspects `.flp` metadata, and organizes projects with pins, favorites, and custom tags. |
 | **Browse Audio** | Recursively searches audio files with Clipboard-History-style actions (`Enter` pastes to the active app, `Cmd+Enter` / `Ctrl+Enter` copies to clipboard, `Opt+Enter` / `Alt+Enter` pastes and keeps Raycast open), previews files with Raycast Quick Look (`Cmd+Y` / `Ctrl+Y`), opens in the default app, and jumps directly to the associated project (`Cmd+G` / `Ctrl+G`). |
 
@@ -32,19 +32,3 @@ Zero configuration is required for most FL Studio installs:
 ## Privacy
 
 All scanning, metadata parsing, and audio preview playback run locally. The extension stores locations and project organization data in Raycast local storage and sends no telemetry or network requests.
-
-## Development
-
-```sh
-npm ci
-npm run dev
-```
-
-Verify changes with:
-
-```sh
-npm test
-npm run lint
-npx tsc --noEmit
-npm run build
-```

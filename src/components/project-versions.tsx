@@ -2,8 +2,6 @@ import { Action, ActionPanel, Icon, showToast, Toast } from "@raycast/api";
 import type { DiscoveredProject } from "../lib/project-scanner.js";
 import { errorMessage, openProject } from "../utils.js";
 
-const SHORTCUT_MODIFIER = process.platform === "win32" ? "ctrl" : "cmd";
-
 export function OpenProjectAction({ title, path }: { title: string; path: string }) {
   return (
     <Action
@@ -29,7 +27,10 @@ export function ProjectVersionsSubmenu({ project }: { project: DiscoveredProject
     <ActionPanel.Submenu
       title="Open Version"
       icon={Icon.Clock}
-      shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "return" }}
+      shortcut={{
+        macOS: { modifiers: ["cmd", "shift"], key: "return" },
+        Windows: { modifiers: ["ctrl", "shift"], key: "return" },
+      }}
     >
       {project.files.map((file) => (
         <OpenProjectAction

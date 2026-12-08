@@ -20,7 +20,7 @@ import { scanLocationSummary } from "../lib/fs-scan.js";
 import type { PathHealth } from "../lib/paths.js";
 import { DEFAULT_PROJECT_SCAN_DEPTH } from "../lib/project-scanner.js";
 import type { Location } from "../models/location.js";
-import { errorMessage, locationIcon, resolvePrimaryLocation } from "../utils.js";
+import { displayPath, errorMessage, locationIcon, resolvePrimaryLocation } from "../utils.js";
 
 const STATUS_LABELS = {
   available: "Available",
@@ -278,7 +278,7 @@ function LocationListItem({
               <List.Item.Detail.Metadata.Label title="Status" text={status} />
               {primarySource && <List.Item.Detail.Metadata.Label title="Source" text={SOURCE_LABELS[primarySource]} />}
               {unavailableReason && <List.Item.Detail.Metadata.Label title="Reason" text={unavailableReason} />}
-              <List.Item.Detail.Metadata.Label title="Path" text={location.path} />
+              <List.Item.Detail.Metadata.Label title="Path" text={displayPath(location.path)} />
               <List.Item.Detail.Metadata.Separator />
               <List.Item.Detail.Metadata.Label title="Projects" text={projectCount} />
               <List.Item.Detail.Metadata.Label title="Audio Files" text={audioCount} />

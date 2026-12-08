@@ -48,6 +48,7 @@ export type LocationProjectScan = {
   location: Location;
   health: PathHealth;
   projects: DiscoveredProject[];
+  incomplete?: boolean;
 };
 
 type ProjectFolder = Pick<DiscoveredProject, "name" | "path" | "files" | "latestFile" | "audioFiles">;
@@ -97,6 +98,7 @@ export async function discoverProjectFiles(
   const ignored = new Set(ignoredFolders.map((name) => name.toLowerCase()));
   const rootEntries = await readdir(directory, { withFileTypes: true });
   const folders: ProjectFolder[] = [];
+  let incomplete = false;
 
   async function walk(parent: string, entries: Dirent[], depth: number) {
     if (depth > maxDepth) return;
@@ -119,6 +121,7 @@ export async function discoverProjectFiles(
         }
       } catch {
         // A directory can become unavailable during traversal. Continue with its siblings.
+        incomplete = true;
       }
     }
   }
@@ -128,7 +131,7 @@ export async function discoverProjectFiles(
     includeRootAudio ? readFileEntries(directory, rootEntries, isAudio) : [],
     walk(directory, rootEntries, 1),
   ]);
-  return { looseFiles, rootAudioFiles, folders };
+  return { looseFiles, rootAudioFiles, folders, incomplete };
 }
 
 export async function scanLocationProjects(
@@ -140,7 +143,7 @@ export async function scanLocationProjects(
 
   const ignored = isPrimary ? [...GLOBAL_IGNORED_FOLDERS, ...PRIMARY_PROJECT_IGNORED_FOLDERS] : GLOBAL_IGNORED_FOLDERS;
   try {
-    const { looseFiles, folders } = await discoverProjectFiles(location.path, maxDepth, ignored);
+    const { looseFiles, folders, incomplete } = await discoverProjectFiles(location.path, maxDepth, ignored);
     const entries = [
       ...looseFiles.map((file) => ({
         kind: "file" as const,
@@ -159,7 +162,7 @@ export async function scanLocationProjects(
       locationName: location.name,
       modifiedAt: entry.latestFile.modifiedAt,
     }));
-    return { location, health, projects };
+    return incomplete ? { location, health, projects, incomplete: true } : { location, health, projects };
   } catch {
     const currentHealth = await getPathHealth(location.path);
     return {

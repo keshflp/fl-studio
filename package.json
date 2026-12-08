@@ -3,7 +3,7 @@
   "name": "fl-studio",
   "type": "module",
   "title": "FL Studio",
-  "description": "Find, open, and preview FL Studio projects and audio files",
+  "description": "Find, open, and organize FL Studio projects across folders, and browse, preview, or paste your audio renders.",
   "icon": "fl-studio.png",
   "author": "keshflp",
   "platforms": [

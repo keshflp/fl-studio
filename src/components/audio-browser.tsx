@@ -35,7 +35,6 @@ import {
 
 const ALL_LOCATIONS = "all";
 const IS_WINDOWS = process.platform === "win32";
-const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
 
 type AudioBrowserProps = {
   scopeProject?: Pick<DiscoveredProject, "id" | "name" | "path" | "kind">;
@@ -97,10 +96,11 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
     error,
     revalidate,
   } = usePromise(scanAllLocationsAudio, [audioLocations, PRIMARY_LOCATION_ID], { execute: canScan });
+  const scanData = useMemo(() => (canScan ? (data ?? []) : []), [canScan, data]);
 
   const formats = useMemo(
-    () => [...new Set(data?.flatMap(({ files }) => files.map(({ extension }) => extension)))].sort(),
-    [data],
+    () => [...new Set(scanData.flatMap(({ files }) => files.map(({ extension }) => extension)))].sort(),
+    [scanData],
   );
   const activeFilter =
     (!isScoped && audioLocations.some(({ id }) => filter === `location:${id}`)) ||
@@ -110,7 +110,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
 
   const sections = useMemo(
     () =>
-      (data ?? [])
+      scanData
         .filter(({ location }) => !activeFilter.startsWith("location:") || activeFilter === `location:${location.id}`)
         .map((scan) => {
           const files = scan.files
@@ -122,7 +122,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
             }));
           return { ...scan, visibleFiles: filterAndSortProjects(files, searchText, sort) };
         }),
-    [data, activeFilter, searchText, sort],
+    [scanData, activeFilter, searchText, sort],
   );
   const visibleFiles = sections.flatMap((section) => section.visibleFiles);
   const unavailable = sections.flatMap(({ location, health }) =>
@@ -163,7 +163,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
     emptyTitle = "No locations available";
     emptyDescription = unavailableDescription;
   } else {
-    if (data?.some(({ files }) => files.length > 0)) {
+    if (scanData.some(({ files }) => files.length > 0)) {
       emptyTitle = "No matching audio files";
       emptyDescription = "Try a different search or filter.";
     }
@@ -190,7 +190,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
     <Action.Push
       title="Manage Locations"
       icon={Icon.Folder}
-      shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "l" }}
+      shortcut={{
+        macOS: { modifiers: ["cmd", "shift"], key: "l" },
+        Windows: { modifiers: ["ctrl", "shift"], key: "l" },
+      }}
       target={<ManageLocations onLocationsChanged={handleRefreshAll} />}
     />
   );
@@ -255,7 +258,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                 <Action
                   title="Go to Project"
                   icon="fl-studio.png"
-                  shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
+                  shortcut={{
+                    macOS: { modifiers: ["cmd"], key: "g" },
+                    Windows: { modifiers: ["ctrl"], key: "g" },
+                  }}
                   onAction={pop}
                 />
               )}
@@ -349,7 +355,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                             <Action
                               title="Go to Project"
                               icon="fl-studio.png"
-                              shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
+                              shortcut={{
+                                macOS: { modifiers: ["cmd"], key: "g" },
+                                Windows: { modifiers: ["ctrl"], key: "g" },
+                              }}
                               onAction={pop}
                             />
                           ) : (
@@ -357,7 +366,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                               <Action.Push
                                 title="Go to Project"
                                 icon="fl-studio.png"
-                                shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
+                                shortcut={{
+                                  macOS: { modifiers: ["cmd"], key: "g" },
+                                  Windows: { modifiers: ["ctrl"], key: "g" },
+                                }}
                                 target={
                                   <ProjectBrowser initialSelectedProjectPath={projectFolder} initialShowingDetail />
                                 }
@@ -368,7 +380,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                             <Action
                               title="Open Project"
                               icon="fl-studio.png"
-                              shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "g" }}
+                              shortcut={{
+                                macOS: { modifiers: ["cmd", "shift"], key: "g" },
+                                Windows: { modifiers: ["ctrl", "shift"], key: "g" },
+                              }}
                               onAction={() =>
                                 runFileAction(() => openNewestProject(projectFolder), "Could not open project")
                               }
@@ -386,7 +401,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                           <Action.ShowInFinder
                             path={file.path}
                             title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
-                            shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
+                            shortcut={{
+                              macOS: { modifiers: ["cmd", "shift"], key: "f" },
+                              Windows: { modifiers: ["ctrl", "shift"], key: "f" },
+                            }}
                           />
                           <Action.CopyToClipboard
                             title="Copy Path"
@@ -398,7 +416,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                           <Action
                             title={isShowingDetail ? "Hide Details" : "Show Details"}
                             icon={Icon.Sidebar}
-                            shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "d" }}
+                            shortcut={{
+                              macOS: { modifiers: ["cmd"], key: "d" },
+                              Windows: { modifiers: ["ctrl"], key: "d" },
+                            }}
                             onAction={() => setIsShowingDetail((showing) => !showing)}
                           />
                           <SortSubmenu sort={sort} onChange={setSort} />

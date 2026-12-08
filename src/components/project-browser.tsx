@@ -22,12 +22,13 @@ import { SortSubmenu } from "./sort-submenu.js";
 import { useLocations } from "../hooks/use-locations.js";
 import { useProjectRecords } from "../hooks/use-project-records.js";
 import { readFlpMetadata } from "../lib/flp-parser.js";
-import { pathsEqual } from "../lib/paths.js";
+import { isSubpath, pathsEqual } from "../lib/paths.js";
 import { matchProjectRecords, removeTagFromRecords, upsertProjectRecord } from "../lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
 import { normalizeTags, type ProjectRecord, type ProjectRecordValues } from "../models/project-record.js";
 import {
+  displayPath,
   errorMessage,
   getProjectLocations,
   locationIcon,
@@ -39,7 +40,6 @@ const ALL_LOCATIONS = "all";
 const FAVORITES = "favorites";
 const EMPTY_VALUES: ProjectRecordValues = { tags: [], pinned: false, favorite: false };
 const IS_WINDOWS = process.platform === "win32";
-const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
 
 type ProjectBrowserProps = {
   initialSelectedProjectPath?: string;
@@ -84,7 +84,7 @@ function ProjectDetail({ project }: { project: ProjectView }) {
           <Label title="Version Count" text={String(project.files.length)} />
           <Label title="Audio Renders" text={String(project.audioFiles.length)} />
           <Label title="Last Modified" text={new Date(project.modifiedAt).toLocaleString()} />
-          <Label title="Full Path" text={project.path} />
+          <Label title="Full Path" text={displayPath(project.path)} />
           {project.tags.length > 0 && (
             <TagList title="Tags">
               {project.tags.map((tag) => (
@@ -212,7 +212,10 @@ function ProjectOrganizationActions({
       <Action
         title={project.favorite ? "Remove from Favorites" : "Favorite Project"}
         icon={project.favorite ? Icon.StarDisabled : Icon.Star}
-        shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "s" }}
+        shortcut={{
+          macOS: { modifiers: ["cmd", "shift"], key: "b" },
+          Windows: { modifiers: ["ctrl", "shift"], key: "b" },
+        }}
         onAction={() => quickUpdate((current) => ({ ...current, favorite: !current.favorite }))}
       />
       <ProjectTagsSubmenu project={project} knownTags={knownTags} onUpdate={onUpdate} />
@@ -260,8 +263,9 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     error,
     revalidate,
   } = usePromise(scanAllLocationsProjects, [searchLocations, PRIMARY_LOCATION_ID], { execute: canScan });
+  const scanData = useMemo(() => (canScan ? (data ?? []) : []), [canScan, data]);
 
-  const recordMatch = useMemo(() => matchProjectRecords(records, data ?? []), [records, data]);
+  const recordMatch = useMemo(() => matchProjectRecords(records, scanData), [records, scanData]);
   useEffect(() => {
     if (recordsError) void showRecordError("Could not load project details", recordsError);
   }, [recordsError]);
@@ -281,7 +285,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
 
   const projectViews = useMemo(
     () =>
-      (data ?? []).map((scan) => ({
+      scanData.map((scan) => ({
         ...scan,
         projects: scan.projects.map((project): ProjectView => {
           const record = recordMatch.byProjectId.get(project.id);
@@ -375,11 +379,15 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
 
   useEffect(() => {
     if (!initialSelectedProjectPath || appliedInitialSelection.current || visibleProjects.length === 0) return;
-    const match = visibleProjects.find(
-      (project) =>
-        pathsEqual(project.path, initialSelectedProjectPath) ||
-        (project.kind === "file" && pathsEqual(dirname(project.path), initialSelectedProjectPath)),
-    );
+    const match =
+      visibleProjects.find(
+        (project) =>
+          pathsEqual(project.path, initialSelectedProjectPath) ||
+          (project.kind === "file" && pathsEqual(dirname(project.path), initialSelectedProjectPath)),
+      ) ??
+      visibleProjects.find(
+        (project) => project.kind === "folder" && isSubpath(project.path, initialSelectedProjectPath),
+      );
     if (match) {
       setSelectedItemId(match.id);
       appliedInitialSelection.current = true;
@@ -447,7 +455,10 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     <Action.Push
       title="Manage Locations"
       icon={Icon.Folder}
-      shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "l" }}
+      shortcut={{
+        macOS: { modifiers: ["cmd", "shift"], key: "l" },
+        Windows: { modifiers: ["ctrl", "shift"], key: "l" },
+      }}
       target={<ManageLocations onLocationsChanged={handleRefreshAll} />}
     />
   );
@@ -483,7 +494,10 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               <Action.Push
                 title="Browse Audio"
                 icon={Icon.ArrowRightCircle}
-                shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
+                shortcut={{
+                  macOS: { modifiers: ["cmd"], key: "g" },
+                  Windows: { modifiers: ["ctrl"], key: "g" },
+                }}
                 target={<AudioBrowser scopeProject={project} />}
               />
             )}
@@ -500,7 +514,10 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             <Action.ShowInFinder
               path={project.path}
               title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
-              shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
+              shortcut={{
+                macOS: { modifiers: ["cmd", "shift"], key: "f" },
+                Windows: { modifiers: ["ctrl", "shift"], key: "f" },
+              }}
             />
             <Action.CopyToClipboard
               title="Copy Path"
@@ -517,7 +534,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
                 onDeleteTag={handleDeleteTag}
                 onUpdate={(update) =>
                   saveRecords((current) => {
-                    const match = current === records ? recordMatch : matchProjectRecords(current, data ?? []);
+                    const match = current === records ? recordMatch : matchProjectRecords(current, scanData);
                     const existing = match.byProjectId.get(project.id);
                     return upsertProjectRecord(
                       current,
@@ -542,7 +559,10 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             <Action
               title={isShowingDetail ? "Hide Details" : "Show Details"}
               icon={Icon.Sidebar}
-              shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "d" }}
+              shortcut={{
+                macOS: { modifiers: ["cmd"], key: "d" },
+                Windows: { modifiers: ["ctrl"], key: "d" },
+              }}
               onAction={() => setIsShowingDetail((showing) => !showing)}
             />
             <SortSubmenu sort={sort} onChange={setSort} />
