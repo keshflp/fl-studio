@@ -1,7 +1,9 @@
 import {
   Action,
   ActionPanel,
+  Alert,
   Color,
+  confirmAlert,
   Icon,
   Keyboard,
   List,
@@ -24,7 +26,12 @@ import { pathsEqual } from "../lib/paths.js";
 import { matchProjectRecords, upsertProjectRecord } from "../lib/project-records.js";
 import { scanAllLocationsProjects, type DiscoveredProject, type LocationProjectScan } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
-import { normalizeTags, type ProjectRecord, type ProjectRecordValues } from "../models/project-record.js";
+import {
+  isEmptyRecord,
+  normalizeTags,
+  type ProjectRecord,
+  type ProjectRecordValues,
+} from "../models/project-record.js";
 import {
   errorMessage,
   getProjectLocations,
@@ -181,10 +188,12 @@ function ProjectOrganizationActions({
   project,
   knownTags,
   onUpdate,
+  onDeleteTag,
 }: {
   project: ProjectView;
   knownTags: string[];
   onUpdate: (update: UpdateValues) => Promise<void>;
+  onDeleteTag: (tag: string) => Promise<void>;
 }) {
   const quickUpdate = async (update: UpdateValues) => {
     try {
@@ -203,6 +212,19 @@ function ProjectOrganizationActions({
         onAction={() => quickUpdate((current) => ({ ...current, pinned: !current.pinned }))}
       />
       <ProjectTagsSubmenu project={project} knownTags={knownTags} onUpdate={onUpdate} />
+      {knownTags.length > 0 && (
+        <ActionPanel.Submenu title="Delete Tag" icon={Icon.Trash}>
+          {knownTags.map((tag) => (
+            <Action
+              key={tag}
+              title={tag}
+              icon={Icon.Trash}
+              style={Action.Style.Destructive}
+              onAction={() => onDeleteTag(tag)}
+            />
+          ))}
+        </ActionPanel.Submenu>
+      )}
     </>
   );
 }
@@ -258,16 +280,6 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     }).catch((error: unknown) => showRecordError("Could not relink project details", error));
   }, [canScan, data, error, isScanning, recordMatch, records, recordsReady, saveRecords]);
 
-  const savedTags = useMemo(() => normalizeTags(records.flatMap(({ tags }) => tags)), [records]);
-  const activeFilter =
-    filter === PINNED ||
-    searchLocations.some(({ id }) => `location:${id}` === filter) ||
-    savedTags.some((tag) => `tag:${tag}` === filter)
-      ? filter
-      : ALL_LOCATIONS;
-  const locationFilter = activeFilter.startsWith("location:");
-  const organizationFilter = !locationFilter && activeFilter !== ALL_LOCATIONS;
-
   const projectViews = useMemo(
     () =>
       (data ?? []).map((scan) => ({
@@ -287,6 +299,46 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
       })),
     [data, recordMatch],
   );
+
+  const savedTags = useMemo(
+    () => normalizeTags(projectViews.flatMap(({ projects }) => projects.flatMap(({ tags }) => tags))),
+    [projectViews],
+  );
+  const activeFilter =
+    filter === PINNED ||
+    searchLocations.some(({ id }) => `location:${id}` === filter) ||
+    savedTags.some((tag) => `tag:${tag}` === filter)
+      ? filter
+      : ALL_LOCATIONS;
+  const locationFilter = activeFilter.startsWith("location:");
+  const organizationFilter = !locationFilter && activeFilter !== ALL_LOCATIONS;
+
+  const handleDeleteTag = async (tag: string) => {
+    const affectedCount = records.filter(({ tags }) => tags.includes(tag)).length;
+    const confirmed = await confirmAlert({
+      title: `Delete "${tag}"?`,
+      message: `This removes "${tag}" from ${affectedCount === 1 ? "1 project" : `${affectedCount} projects`} and deletes it from your tags.`,
+      primaryAction: {
+        title: "Delete Tag",
+        style: Alert.ActionStyle.Destructive,
+      },
+    });
+    if (!confirmed) return;
+
+    try {
+      await saveRecords((current) =>
+        current.flatMap((record) => {
+          if (!record.tags.includes(tag)) return [record];
+          const tags = record.tags.filter((item) => item !== tag);
+          if (isEmptyRecord({ tags, pinned: record.pinned })) return [];
+          return [{ ...record, tags, updatedAt: Date.now() }];
+        }),
+      );
+      await showToast({ style: Toast.Style.Success, title: `Deleted "${tag}"` });
+    } catch (error) {
+      await showRecordError("Could not delete tag", error);
+    }
+  };
 
   const sections = useMemo(
     () =>
@@ -466,6 +518,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               <ProjectOrganizationActions
                 project={project}
                 knownTags={savedTags}
+                onDeleteTag={handleDeleteTag}
                 onUpdate={(update) =>
                   saveRecords((current) => {
                     const match = current === records ? recordMatch : matchProjectRecords(current, data ?? []);
