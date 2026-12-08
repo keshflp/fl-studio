@@ -8,7 +8,7 @@ import "./ts-resolve.mjs";
 
 const [
   { formatFromExtension, parseAudioFile, parseAudioHeader },
-  { buildPreviewCommand, buildStopCommand, shouldKill },
+  { buildPreviewCommand, buildStopCommand, shouldKill, startPreview, stopPreview },
   { AUDIO_SCAN_CAP, AUDIO_SCAN_DEPTH, scanAllLocationsAudio, scanLocationAudio },
   { scanLocationSummary },
   { normalizePathForCompare },
@@ -440,4 +440,21 @@ test("builds the Windows stop command and rejects expired or invalid process IDs
   assert.equal(shouldKill(preview, 3001), false);
   assert.equal(shouldKill({ ...preview, pid: -1 }, 2999), false);
   assert.equal(shouldKill(undefined, 2999), false);
+});
+
+test("keeps the Windows preview process running until stopped", { skip: process.platform !== "win32" }, async (t) => {
+  const directory = await temporaryDirectory(t);
+  const path = join(directory, "silent preview.wav");
+  const seconds = 8;
+  const wav = container("RIFF", "WAVE", [wavFormat(16), chunk("data", Buffer.alloc(176_400 * seconds))]);
+  await fs.writeFile(path, wav);
+
+  const preview = await startPreview(path, seconds);
+  try {
+    assert.ok(preview.expiresAt > preview.startedAt, "PowerShell exited before preview playback began");
+    assert.doesNotThrow(() => process.kill(preview.pid, 0));
+  } finally {
+    await stopPreview(preview);
+  }
+  assert.throws(() => process.kill(preview.pid, 0), { code: "ESRCH" });
 });

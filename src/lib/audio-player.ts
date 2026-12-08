@@ -89,9 +89,9 @@ export async function startPreview(
   if (!command) throw new Error("Preview playback is unavailable on this platform.");
 
   return new Promise((resolve, reject) => {
+    // A detached Windows PowerShell can exit without running its -Command script.
     const child = spawnFn(command.file, command.args, {
       env: { ...process.env, ...command.env },
-      detached: true,
       stdio: "ignore",
       windowsHide: true,
     });
@@ -135,7 +135,7 @@ export async function stopPreview(
   try {
     await execFileAsync(command.file, command.args, { windowsHide: true });
   } catch (error) {
-    // A detached player can finish before its recorded expiry.
+    // The player can finish before its recorded expiry.
     if (typeof error === "object" && error !== null && "code" in error && error.code === 128) return;
     throw error;
   }
