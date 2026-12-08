@@ -435,8 +435,8 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             )}
             {project.kind === "folder" && (
               <Action.Push
-                title="Browse Project Audio"
-                icon={Icon.Music}
+                title="Browse Audio"
+                icon={Icon.ArrowRightCircle}
                 shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
                 target={<AudioBrowser scopeProject={project} />}
               />
