@@ -217,7 +217,12 @@ function LocationListItem({
         <ActionPanel>
           <ActionPanel.Section>
             {isPrimary ? (
-              <Action title="Open Extension Preferences" icon={Icon.Gear} onAction={openExtensionPreferences} />
+              <Action
+                title="Edit Location"
+                icon={Icon.Pencil}
+                shortcut={Keyboard.Shortcut.Common.Edit}
+                onAction={openExtensionPreferences}
+              />
             ) : (
               <Action.Push
                 title="Edit Location"
