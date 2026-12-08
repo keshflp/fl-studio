@@ -4,7 +4,6 @@ import { AUDIO_FILE_EXTENSIONS } from "./project-scanner.js";
 
 const execFileAsync = promisify(execFile);
 const UNKNOWN_DURATION_LIMIT = 600;
-const DARWIN_PREVIEW_EXTENSIONS = new Set([".wav", ".aif", ".aiff", ".aifc", ".mp3", ".m4a", ".aac", ".flac"]);
 
 // WPF delivers media events on its dispatcher, so keep it pumping while we wait.
 const WINDOWS_PREVIEW_SCRIPT = `
@@ -42,9 +41,9 @@ export type PreviewCommand = { file: string; args: string[]; env?: Record<string
 export type PreviewState = { pid: number; path: string; startedAt: number; expiresAt: number };
 
 export function canPreview(extension: string, platform = process.platform): boolean {
+  if (platform !== "win32") return false;
   const ext = (extension.startsWith(".") ? extension : `.${extension}`).toLowerCase();
-  if (platform === "darwin") return DARWIN_PREVIEW_EXTENSIONS.has(ext);
-  return platform === "win32" && AUDIO_FILE_EXTENSIONS.has(ext);
+  return AUDIO_FILE_EXTENSIONS.has(ext);
 }
 
 export function buildPreviewCommand(
@@ -52,7 +51,6 @@ export function buildPreviewCommand(
   platform: NodeJS.Platform,
   maxSeconds: number,
 ): PreviewCommand | undefined {
-  if (platform === "darwin") return { file: "/usr/bin/afplay", args: [path] };
   if (platform !== "win32") return undefined;
   return {
     file: "powershell.exe",
@@ -129,24 +127,16 @@ export async function startPreview(
 
 export async function stopPreview(
   state: PreviewState,
-  {
-    platform = process.platform,
-    killFn = process.kill,
-  }: { platform?: NodeJS.Platform; killFn?: typeof process.kill } = {},
+  { platform = process.platform }: { platform?: NodeJS.Platform } = {},
 ): Promise<void> {
   if (!shouldKill(state, Date.now())) return;
   const command = buildStopCommand(state.pid, platform);
+  if (!command) return;
   try {
-    if (command) {
-      await execFileAsync(command.file, command.args, { windowsHide: true });
-    } else if (platform === "darwin") {
-      killFn(state.pid, "SIGTERM");
-    }
+    await execFileAsync(command.file, command.args, { windowsHide: true });
   } catch (error) {
     // A detached player can finish before its recorded expiry.
-    if (typeof error === "object" && error !== null && "code" in error) {
-      if (command ? error.code === 128 : error.code === "ESRCH") return;
-    }
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 128) return;
     throw error;
   }
 }

@@ -426,7 +426,7 @@ test("puts hostile-looking audio paths only in an environment variable or a sepa
   assert.match(windows.args.at(-1), /\$env:FLS_PREVIEW_PATH\b/u);
   assert.match(windows.args.at(-1), /\$env:FLS_PREVIEW_MAX_SECONDS\b/u);
   assert.deepEqual(windows.env, { FLS_PREVIEW_PATH: path, FLS_PREVIEW_MAX_SECONDS: "35.5" });
-  assert.deepEqual(buildPreviewCommand(path, "darwin", 35.5), { file: "/usr/bin/afplay", args: [path] });
+  assert.equal(buildPreviewCommand(path, "darwin", 35.5), undefined);
   assert.equal(buildPreviewCommand(path, "linux", 35.5), undefined);
 });
 

@@ -191,23 +191,23 @@ for (const [method, code] of [
   });
 }
 
-test("builds the absolute afplay command with the audio path as its only argument", () => {
-  const path = "/Volumes/Projects/Café #1.wav";
-  assert.deepEqual(buildPreviewCommand(path, "darwin", 10), { file: "/usr/bin/afplay", args: [path] });
+test("builds the Windows preview command and omits preview on non-Windows platforms", () => {
+  const path = "C:\\Projects\\Café #1.wav";
+  assert.equal(buildPreviewCommand(path, "darwin", 10), undefined);
+  assert.equal(buildPreviewCommand(path, "linux", 10), undefined);
   const winScript = buildPreviewCommand(path, "win32", 10).args.at(-1);
   assert.match(winScript, /add_MediaFailed\(\{ \$script:failed = \$true/u);
   assert.match(winScript, /if \(\$failed\) \{ exit 1 \}/u);
 });
 
-test("offers preview for the supported formats on each platform", () => {
-  for (const [extensions, macOS, windows] of [
-    [["wav", "aif", "aiff", "aifc", "mp3", "m4a", "aac", "flac"], true, true],
-    [["ogg", "oga", "opus", "wma"], false, true],
-    [["flp", "txt", ""], false, false],
+test("offers inline preview only on Windows for supported audio formats", () => {
+  for (const [extensions, windows] of [
+    [["wav", "aif", "aiff", "aifc", "mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wma"], true],
+    [["flp", "txt", ""], false],
   ]) {
     for (const extension of extensions) {
       for (const spelling of [extension.toUpperCase(), `.${extension}`]) {
-        assert.equal(canPreview(spelling, "darwin"), macOS, `darwin ${spelling}`);
+        assert.equal(canPreview(spelling, "darwin"), false, `darwin ${spelling}`);
         assert.equal(canPreview(spelling, "win32"), windows, `win32 ${spelling}`);
         assert.equal(canPreview(spelling, "linux"), false, `linux ${spelling}`);
       }
@@ -227,13 +227,13 @@ function fakePreviewProcess(t) {
   return { child, spawnFn: t.mock.fn(() => child) };
 }
 
-for (const [platform, code, signal] of [
-  ["darwin", 1, null],
-  ["win32", null, "SIGTERM"],
+for (const [code, signal] of [
+  [1, null],
+  [null, "SIGTERM"],
 ]) {
-  test(`rejects an early ${platform} preview exit with ${signal ?? `code ${code}`}`, async (t) => {
+  test(`rejects an early win32 preview exit with ${signal ?? `code ${code}`}`, async (t) => {
     const { child, spawnFn } = fakePreviewProcess(t);
-    const preview = startPreview("track.wav", undefined, { platform, spawnFn });
+    const preview = startPreview("track.wav", undefined, { platform: "win32", spawnFn });
     const rejection = assert.rejects(preview, { message: "This file could not be played." });
     child.emit("spawn");
     child.emit("exit", code, signal);
@@ -243,8 +243,8 @@ for (const [platform, code, signal] of [
 
 test("resolves a short preview immediately when its process exits cleanly", async (t) => {
   const { child, spawnFn } = fakePreviewProcess(t);
-  const path = "/Tracks/short.wav";
-  const preview = startPreview(path, 0.1, { platform: "darwin", spawnFn, earlyExitMs: 10_000 });
+  const path = "C:\\Tracks\\short.wav";
+  const preview = startPreview(path, 0.1, { platform: "win32", spawnFn, earlyExitMs: 10_000 });
   const result = Promise.race([preview, setImmediate("still waiting")]);
   child.emit("spawn");
   child.emit("exit", 0, null);
@@ -257,8 +257,8 @@ test("resolves a short preview immediately when its process exits cleanly", asyn
 
 test("detaches a preview still playing after the early-exit window", async (t) => {
   const { child, spawnFn } = fakePreviewProcess(t);
-  const path = "/Tracks/long.wav";
-  const preview = startPreview(path, 30, { platform: "darwin", spawnFn, earlyExitMs: 15 });
+  const path = "C:\\Tracks\\long.wav";
+  const preview = startPreview(path, 30, { platform: "win32", spawnFn, earlyExitMs: 15 });
   child.emit("spawn");
   const unrefsAtSpawn = child.unref.mock.callCount();
   const exitListenersAtSpawn = child.listenerCount("exit");
@@ -267,7 +267,7 @@ test("detaches a preview still playing after the early-exit window", async (t) =
   const [state] = await Promise.all([preview, setTimeout(30)]);
   assert.equal(unrefsAtSpawn, 0);
   assert.equal(exitListenersAtSpawn, 1);
-  assert.deepEqual(spawnFn.mock.calls[0].arguments.slice(0, 2), ["/usr/bin/afplay", [path]]);
+  assert.equal(spawnFn.mock.calls[0].arguments[0], "powershell.exe");
   assert.equal(state.pid, child.pid);
   assert.equal(state.path, path);
   assert.equal(state.expiresAt - state.startedAt, 32_000);
@@ -275,26 +275,10 @@ test("detaches a preview still playing after the early-exit window", async (t) =
   assert.equal(child.listenerCount("exit"), 0);
 });
 
-test("stops an active macOS preview with SIGTERM and tolerates a vanished process", async (t) => {
-  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
-  Object.defineProperty(process, "platform", { value: "linux" });
-  t.after(() => Object.defineProperty(process, "platform", originalPlatform));
-
+test("stopPreview is a no-op on non-Windows platforms", async () => {
   const startedAt = Date.now();
   const state = { pid: 123, path: "/Tracks/long.wav", startedAt, expiresAt: startedAt + 10_000 };
-  const killFn = t.mock.fn(() => true);
-  const options = { platform: "darwin", killFn };
-  await stopPreview(state, options);
-  await stopPreview({ ...state, expiresAt: startedAt }, options);
-  await stopPreview({ ...state, pid: -1 }, options);
-  assert.deepEqual(killFn.mock.calls.map(({ arguments: args }) => args), [[state.pid, "SIGTERM"]]);
-
-  await stopPreview(state, {
-    platform: "darwin",
-    killFn: () => {
-      throw Object.assign(new Error("No such process"), { code: "ESRCH" });
-    },
-  });
+  await stopPreview(state, { platform: "darwin" });
 });
 
 async function temporaryDirectory(t) {
