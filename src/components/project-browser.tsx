@@ -100,11 +100,11 @@ function ProjectDetail({ project }: { project: ProjectView }) {
 
 function projectAccessories(project: ProjectView) {
   return [
+    ...(project.pinned ? [{ icon: Icon.Pin, tooltip: "Pinned" }] : []),
+    ...(project.favorite ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favorite" }] : []),
     ...project.tags.slice(0, 2).map((tag) => ({ tag })),
     ...(project.tags.length > 2 ? [{ text: `+${project.tags.length - 2}` }] : []),
     { date: new Date(project.modifiedAt), tooltip: project.latestFile.name },
-    ...(project.pinned ? [{ icon: Icon.Pin, tooltip: "Pinned" }] : []),
-    ...(project.favorite ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favorite" }] : []),
   ];
 }
 
