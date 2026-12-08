@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
-import childProcess from "node:child_process";
-import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { setImmediate, setTimeout } from "node:timers/promises";
 import "./ts-resolve.mjs";
 
 const [
   { readAudioMetadata },
-  { buildPreviewCommand, canPreview, shouldKill, startPreview, stopPreview },
   { readFlpMetadata },
   {
     MACOS_ACCESS_DENIED_MESSAGE,
@@ -26,7 +22,6 @@ const [
   { filterAndSortProjects, scoreTokenAgainstText },
 ] = await Promise.all([
   import("../src/lib/audio-metadata.ts"),
-  import("../src/lib/audio-player.ts"),
   import("../src/lib/flp-parser.ts"),
   import("../src/lib/paths.ts"),
   import("../src/lib/project-records.ts"),
@@ -64,6 +59,7 @@ const record = {
   name: "Café",
   tags: ["draft"],
   pinned: false,
+  favorite: false,
   updatedAt: 1,
 };
 
@@ -190,96 +186,6 @@ for (const [method, code] of [
     }
   });
 }
-
-test("builds the Windows preview command and omits preview on non-Windows platforms", () => {
-  const path = "C:\\Projects\\Café #1.wav";
-  assert.equal(buildPreviewCommand(path, "darwin", 10), undefined);
-  assert.equal(buildPreviewCommand(path, "linux", 10), undefined);
-  const winScript = buildPreviewCommand(path, "win32", 10).args.at(-1);
-  assert.match(winScript, /add_MediaFailed\(\{ \$script:failed = \$true/u);
-  assert.match(winScript, /if \(\$failed\) \{ exit 1 \}/u);
-});
-
-test("offers inline preview only on Windows for supported audio formats", () => {
-  for (const [extensions, windows] of [
-    [["wav", "aif", "aiff", "aifc", "mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wma"], true],
-    [["flp", "txt", ""], false],
-  ]) {
-    for (const extension of extensions) {
-      for (const spelling of [extension.toUpperCase(), `.${extension}`]) {
-        assert.equal(canPreview(spelling, "darwin"), false, `darwin ${spelling}`);
-        assert.equal(canPreview(spelling, "win32"), windows, `win32 ${spelling}`);
-        assert.equal(canPreview(spelling, "linux"), false, `linux ${spelling}`);
-      }
-    }
-  }
-});
-
-function fakePreviewProcess(t) {
-  const spawnGuard = t.mock.method(childProcess, "spawn", () => assert.fail("Preview must use the injected spawn"));
-  syncBuiltinESMExports();
-  t.after(() => {
-    spawnGuard.mock.restore();
-    syncBuiltinESMExports();
-  });
-
-  const child = Object.assign(new EventEmitter(), { pid: 123, unref: t.mock.fn() });
-  return { child, spawnFn: t.mock.fn(() => child) };
-}
-
-for (const [code, signal] of [
-  [1, null],
-  [null, "SIGTERM"],
-]) {
-  test(`rejects an early win32 preview exit with ${signal ?? `code ${code}`}`, async (t) => {
-    const { child, spawnFn } = fakePreviewProcess(t);
-    const preview = startPreview("track.wav", undefined, { platform: "win32", spawnFn });
-    const rejection = assert.rejects(preview, { message: "This file could not be played." });
-    child.emit("spawn");
-    child.emit("exit", code, signal);
-    await rejection;
-  });
-}
-
-test("resolves a short preview immediately when its process exits cleanly", async (t) => {
-  const { child, spawnFn } = fakePreviewProcess(t);
-  const path = "C:\\Tracks\\short.wav";
-  const preview = startPreview(path, 0.1, { platform: "win32", spawnFn, earlyExitMs: 10_000 });
-  const result = Promise.race([preview, setImmediate("still waiting")]);
-  child.emit("spawn");
-  child.emit("exit", 0, null);
-
-  const state = await result;
-  assert.equal(state.pid, child.pid);
-  assert.equal(state.path, path);
-  assert.equal(shouldKill(state, Date.now()), false);
-});
-
-test("detaches a preview still playing after the early-exit window", async (t) => {
-  const { child, spawnFn } = fakePreviewProcess(t);
-  const path = "C:\\Tracks\\long.wav";
-  const preview = startPreview(path, 30, { platform: "win32", spawnFn, earlyExitMs: 15 });
-  child.emit("spawn");
-  const unrefsAtSpawn = child.unref.mock.callCount();
-  const exitListenersAtSpawn = child.listenerCount("exit");
-
-  // Keep the test alive while the production timer is unref'ed.
-  const [state] = await Promise.all([preview, setTimeout(30)]);
-  assert.equal(unrefsAtSpawn, 0);
-  assert.equal(exitListenersAtSpawn, 1);
-  assert.equal(spawnFn.mock.calls[0].arguments[0], "powershell.exe");
-  assert.equal(state.pid, child.pid);
-  assert.equal(state.path, path);
-  assert.equal(state.expiresAt - state.startedAt, 32_000);
-  assert.equal(child.unref.mock.callCount(), 1);
-  assert.equal(child.listenerCount("exit"), 0);
-});
-
-test("stopPreview is a no-op on non-Windows platforms", async () => {
-  const startedAt = Date.now();
-  const state = { pid: 123, path: "/Tracks/long.wav", startedAt, expiresAt: startedAt + 10_000 };
-  await stopPreview(state, { platform: "darwin" });
-});
 
 async function temporaryDirectory(t) {
   const directory = await fs.mkdtemp(join(tmpdir(), "fl-studio-round-6-"));

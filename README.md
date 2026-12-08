@@ -7,8 +7,8 @@ Find, open, and preview FL Studio projects and audio files on macOS and Windows.
 | Command | What it does |
 | --- | --- |
 | **Open Latest Project** | Opens the most recently modified `.flp` across your locations. |
-| **Search Projects** | Searches and filters projects with a dedicated **Pinned** section, opens project directories (`Cmd+Enter` / `Ctrl+Enter`) or project audio (`Cmd+G` / `Ctrl+G`), opens specific `.flp` versions, inspects `.flp` metadata, and organizes projects with pins and custom tags. |
-| **Browse Audio** | Recursively searches audio files with Clipboard-History-style actions (`Enter` pastes to the active app, `Cmd+Enter` copies to clipboard, `Opt+Enter` pastes and keeps Raycast open), opens in the default app or Quick Look (`Cmd+Y`), and jumps directly to the associated project. |
+| **Search Projects** | Searches and filters projects by location, favorites, or tag with a dedicated **Pinned** section, opens project directories (`Cmd+Enter` / `Ctrl+Enter`) or project audio (`Cmd+G` / `Ctrl+G`), opens specific `.flp` versions, inspects `.flp` metadata, and organizes projects with pins, favorites, and custom tags. |
+| **Browse Audio** | Recursively searches audio files with Clipboard-History-style actions (`Enter` pastes to the active app, `Cmd+Enter` / `Ctrl+Enter` copies to clipboard), previews files with Raycast Quick Look (`Cmd+Y` / `Ctrl+Y`), opens in the default app, and jumps directly to the associated project (`Cmd+G` / `Ctrl+G`). |
 
 ## Setup
 
@@ -27,8 +27,7 @@ Zero configuration is required for most FL Studio installs:
 
 ## Audio Preview
 
-- **macOS**: Native Raycast Quick Look (`Cmd+Y`) for inline audio playback and scrubbing.
-- **Windows**: PowerShell WPF `MediaPlayer` (`Play Preview` / `Stop Preview` with `Ctrl+.`), plus `Open in Default App`.
+- **macOS & Windows**: Native Raycast Quick Look (`Cmd+Y` on macOS, `Ctrl+Y` on Windows) for inline file preview, plus `Open in Default App`.
 
 ## Privacy
 

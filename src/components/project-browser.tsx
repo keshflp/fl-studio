@@ -41,8 +41,8 @@ import {
 } from "../utils.js";
 
 const ALL_LOCATIONS = "all";
-const PINNED = "pinned";
-const EMPTY_VALUES: ProjectRecordValues = { tags: [], pinned: false };
+const FAVORITES = "favorites";
+const EMPTY_VALUES: ProjectRecordValues = { tags: [], pinned: false, favorite: false };
 const IS_WINDOWS = process.platform === "win32";
 const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
 
@@ -56,6 +56,7 @@ type ProjectView = DiscoveredProject & {
   record?: ProjectRecord;
   tags: string[];
   pinned: boolean;
+  favorite: boolean;
   extraTerms: string[];
 };
 
@@ -105,6 +106,7 @@ function ProjectDetail({ project }: { project: ProjectView }) {
 function projectAccessories(project: ProjectView) {
   return [
     ...(project.pinned ? [{ icon: Icon.Pin, tooltip: "Pinned" }] : []),
+    ...(project.favorite ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favorite" }] : []),
     ...project.tags.slice(0, 2).map((tag) => ({ tag })),
     ...(project.tags.length > 2 ? [{ text: `+${project.tags.length - 2}` }] : []),
     { date: new Date(project.modifiedAt), tooltip: project.latestFile.name },
@@ -187,11 +189,13 @@ function ProjectTagsSubmenu({
 function ProjectOrganizationActions({
   project,
   knownTags,
+  selectedTag,
   onUpdate,
   onDeleteTag,
 }: {
   project: ProjectView;
   knownTags: string[];
+  selectedTag?: string;
   onUpdate: (update: UpdateValues) => Promise<void>;
   onDeleteTag: (tag: string) => Promise<void>;
 }) {
@@ -211,19 +215,20 @@ function ProjectOrganizationActions({
         shortcut={Keyboard.Shortcut.Common.Pin}
         onAction={() => quickUpdate((current) => ({ ...current, pinned: !current.pinned }))}
       />
+      <Action
+        title={project.favorite ? "Remove from Favorites" : "Favorite Project"}
+        icon={project.favorite ? Icon.StarDisabled : Icon.Star}
+        shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "s" }}
+        onAction={() => quickUpdate((current) => ({ ...current, favorite: !current.favorite }))}
+      />
       <ProjectTagsSubmenu project={project} knownTags={knownTags} onUpdate={onUpdate} />
-      {knownTags.length > 0 && (
-        <ActionPanel.Submenu title="Delete Tag" icon={Icon.Trash}>
-          {knownTags.map((tag) => (
-            <Action
-              key={tag}
-              title={tag}
-              icon={Icon.Trash}
-              style={Action.Style.Destructive}
-              onAction={() => onDeleteTag(tag)}
-            />
-          ))}
-        </ActionPanel.Submenu>
+      {selectedTag && (
+        <Action
+          title={`Delete Tag "${selectedTag}"`}
+          icon={Icon.Trash}
+          style={Action.Style.Destructive}
+          onAction={() => onDeleteTag(selectedTag)}
+        />
       )}
     </>
   );
@@ -293,6 +298,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             record,
             tags,
             pinned: record?.pinned ?? false,
+            favorite: record?.favorite ?? false,
             extraTerms: tags,
           };
         }),
@@ -305,11 +311,12 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     [projectViews],
   );
   const activeFilter =
-    filter === PINNED ||
+    filter === FAVORITES ||
     searchLocations.some(({ id }) => `location:${id}` === filter) ||
     savedTags.some((tag) => `tag:${tag}` === filter)
       ? filter
       : ALL_LOCATIONS;
+  const selectedTag = activeFilter.startsWith("tag:") ? activeFilter.slice("tag:".length) : undefined;
   const locationFilter = activeFilter.startsWith("location:");
   const organizationFilter = !locationFilter && activeFilter !== ALL_LOCATIONS;
 
@@ -330,10 +337,11 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
         current.flatMap((record) => {
           if (!record.tags.includes(tag)) return [record];
           const tags = record.tags.filter((item) => item !== tag);
-          if (isEmptyRecord({ tags, pinned: record.pinned })) return [];
+          if (isEmptyRecord({ tags, pinned: record.pinned, favorite: record.favorite })) return [];
           return [{ ...record, tags, updatedAt: Date.now() }];
         }),
       );
+      setFilter(ALL_LOCATIONS);
       await showToast({ style: Toast.Style.Success, title: `Deleted "${tag}"` });
     } catch (error) {
       await showRecordError("Could not delete tag", error);
@@ -346,13 +354,13 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
         .filter(({ location }) => !locationFilter || activeFilter === `location:${location.id}`)
         .map((scan) => {
           const projects = scan.projects.filter((project) => {
-            if (activeFilter === PINNED) return project.pinned;
-            if (activeFilter.startsWith("tag:")) return project.tags.includes(activeFilter.slice("tag:".length));
+            if (activeFilter === FAVORITES) return project.favorite;
+            if (selectedTag) return project.tags.includes(selectedTag);
             return true;
           });
           return { ...scan, visibleProjects: filterAndSortProjects(projects, searchText, sort) };
         }),
-    [projectViews, locationFilter, activeFilter, searchText, sort],
+    [projectViews, locationFilter, activeFilter, selectedTag, searchText, sort],
   );
 
   const pinnedProjects = useMemo(
@@ -518,6 +526,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               <ProjectOrganizationActions
                 project={project}
                 knownTags={savedTags}
+                selectedTag={selectedTag}
                 onDeleteTag={handleDeleteTag}
                 onUpdate={(update) =>
                   saveRecords((current) => {
@@ -574,7 +583,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
       searchBarAccessory={
         <List.Dropdown tooltip="Filter Projects" value={activeFilter} onChange={setFilter}>
           <List.Dropdown.Item title="All Locations" icon={Icon.AppWindowGrid2x2} value={ALL_LOCATIONS} />
-          <List.Dropdown.Item title="Pinned" icon={Icon.Pin} value={PINNED} />
+          <List.Dropdown.Item title="Favorites" icon={Icon.Star} value={FAVORITES} />
           <List.Dropdown.Section title="Locations">
             {searchLocations.map((location) => (
               <List.Dropdown.Item
@@ -602,6 +611,14 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
           description={emptyDescription}
           actions={
             <ActionPanel>
+              {selectedTag && (
+                <Action
+                  title={`Delete Tag "${selectedTag}"`}
+                  icon={Icon.Trash}
+                  style={Action.Style.Destructive}
+                  onAction={() => handleDeleteTag(selectedTag)}
+                />
+              )}
               {searchLocations.length === 0 ? preferences : refresh}
               {manageLocations}
               {searchLocations.length === 0 ? refresh : preferences}
@@ -618,7 +635,6 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
         </List.Section>
       )}
       {!scanError &&
-        activeFilter !== PINNED &&
         visibleProjects.length > 0 &&
         unpinnedSections
           .filter(

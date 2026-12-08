@@ -8,13 +8,11 @@ import "./ts-resolve.mjs";
 
 const [
   { formatFromExtension, parseAudioFile, parseAudioHeader },
-  { buildPreviewCommand, buildStopCommand, shouldKill, startPreview, stopPreview },
   { AUDIO_SCAN_CAP, AUDIO_SCAN_DEPTH, scanAllLocationsAudio, scanLocationAudio },
   { scanLocationSummary },
   { normalizePathForCompare },
 ] = await Promise.all([
   import("../src/lib/audio-metadata.ts"),
-  import("../src/lib/audio-player.ts"),
   import("../src/lib/audio-scanner.ts"),
   import("../src/lib/fs-scan.ts"),
   import("../src/lib/paths.ts"),
@@ -415,46 +413,4 @@ test("takes shallower files first and reports truncation only when it finds a fi
   assert.equal(exact.files.length, 3);
   assert.equal(exact.truncated, false);
   assert.equal(AUDIO_SCAN_CAP, 5000);
-});
-
-test("puts hostile-looking audio paths only in an environment variable or a separate argument", () => {
-  const path = "C:\\Projects\\weird '&;$(test) [a] #.wav";
-  const windows = buildPreviewCommand(path, "win32", 35.5);
-  assert.equal(windows.file, "powershell.exe");
-  assert.deepEqual(windows.args.slice(0, -1), ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command"]);
-  assert.ok(!windows.args.join(" ").includes(path));
-  assert.match(windows.args.at(-1), /\$env:FLS_PREVIEW_PATH\b/u);
-  assert.match(windows.args.at(-1), /\$env:FLS_PREVIEW_MAX_SECONDS\b/u);
-  assert.deepEqual(windows.env, { FLS_PREVIEW_PATH: path, FLS_PREVIEW_MAX_SECONDS: "35.5" });
-  assert.equal(buildPreviewCommand(path, "darwin", 35.5), undefined);
-  assert.equal(buildPreviewCommand(path, "linux", 35.5), undefined);
-});
-
-test("builds the Windows stop command and rejects expired or invalid process IDs", () => {
-  assert.deepEqual(buildStopCommand(420, "win32"), { file: "taskkill.exe", args: ["/PID", "420", "/T", "/F"] });
-  assert.equal(buildStopCommand(420, "darwin"), undefined);
-  assert.equal(buildStopCommand(-1, "win32"), undefined);
-  const preview = { pid: 420, path: "/track.wav", startedAt: 1300, expiresAt: 3000 };
-  assert.equal(shouldKill(preview, 2999), true);
-  assert.equal(shouldKill(preview, 3000), false);
-  assert.equal(shouldKill(preview, 3001), false);
-  assert.equal(shouldKill({ ...preview, pid: -1 }, 2999), false);
-  assert.equal(shouldKill(undefined, 2999), false);
-});
-
-test("keeps the Windows preview process running until stopped", { skip: process.platform !== "win32" }, async (t) => {
-  const directory = await temporaryDirectory(t);
-  const path = join(directory, "silent preview.wav");
-  const seconds = 8;
-  const wav = container("RIFF", "WAVE", [wavFormat(16), chunk("data", Buffer.alloc(176_400 * seconds))]);
-  await fs.writeFile(path, wav);
-
-  const preview = await startPreview(path, seconds);
-  try {
-    assert.ok(preview.expiresAt > preview.startedAt, "PowerShell exited before preview playback began");
-    assert.doesNotThrow(() => process.kill(preview.pid, 0));
-  } finally {
-    await stopPreview(preview);
-  }
-  assert.throws(() => process.kill(preview.pid, 0), { code: "ESRCH" });
 });

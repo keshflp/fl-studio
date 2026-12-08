@@ -19,7 +19,7 @@ const [
   import("../src/lib/project-search.ts"),
 ]);
 
-const empty = { tags: [], pinned: false };
+const empty = { tags: [], pinned: false, favorite: false };
 const album = {
   ...empty,
   id: "889e651f-a887-423d-a2cd-7906982b3674",
@@ -47,16 +47,19 @@ test("normalizes tags and recognizes an empty record", () => {
     "placed",
   ]);
   assert.equal(isEmptyRecord(empty), true);
-  for (const values of [{ tags: ["wip"] }, { pinned: true }]) {
+  for (const values of [{ tags: ["wip"] }, { pinned: true }, { favorite: true }]) {
     assert.equal(isEmptyRecord({ ...empty, ...values }), false);
   }
 });
 
 test("parses stored records and normalizes tags when reading", () => {
-  const data = { ...album, tags: [" WIP ", "first   draft"], pinned: true };
+  const data = { ...album, tags: [" WIP ", "first   draft"], pinned: true, favorite: true };
   assert.deepEqual(parseProjectRecords(JSON.stringify([data]), "Stored records"), [
-    { ...album, tags: ["first draft", "wip"], pinned: true },
+    { ...album, tags: ["first draft", "wip"], pinned: true, favorite: true },
   ]);
+  const legacy = { ...album };
+  delete legacy.favorite;
+  assert.deepEqual(parseProjectRecords(JSON.stringify([legacy]), "Stored records"), [{ ...album, favorite: false }]);
   assert.deepEqual(parseProjectRecords("[]", "Stored records"), []);
 });
 
@@ -73,6 +76,7 @@ test("rejects invalid JSON, wrong field types, unsafe paths, and duplicate IDs",
     { relativePath: "folder/../elsewhere" },
     { tags: [false] },
     { pinned: 1 },
+    { favorite: "yes" },
     { updatedAt: "yesterday" },
   ]) {
     assert.throws(() => parse(JSON.stringify([{ ...album, ...data }])), /Stored records.*unexpected shape.*left unchanged/);
@@ -180,6 +184,7 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
     name: "Loose",
     tags: ["loop"],
     pinned: false,
+    favorite: false,
     updatedAt: 20,
   });
   assert.notEqual(created[1].id, project.id);

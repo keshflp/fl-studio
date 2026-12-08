@@ -96,6 +96,7 @@ export function upsertProjectRecord(
   const normalized = {
     tags: normalizeTags(values.tags),
     pinned: values.pinned,
+    favorite: values.favorite,
   };
   if (isEmptyRecord(normalized)) return records.filter((record) => record !== stored);
 

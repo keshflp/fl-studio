@@ -1,7 +1,6 @@
 import {
   Action,
   ActionPanel,
-  Clipboard,
   getDefaultApplication,
   getFrontmostApplication,
   Icon,
@@ -10,6 +9,7 @@ import {
   openExtensionPreferences,
   showToast,
   Toast,
+  useNavigation,
 } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useMemo, useState } from "react";
@@ -19,8 +19,6 @@ import { ProjectBrowser } from "./project-browser.js";
 import { ProjectContents } from "./project-contents.js";
 import { SortSubmenu } from "./sort-submenu.js";
 import { useLocations } from "../hooks/use-locations.js";
-import { canPreview } from "../lib/audio-player.js";
-import { playAudioPreview, stopAudioPreview } from "../lib/audio-preview-state.js";
 import { AUDIO_SCAN_CAP, scanAllLocationsAudio } from "../lib/audio-scanner.js";
 import { listFlpFiles, type DiscoveredProject } from "../lib/project-scanner.js";
 import { DEFAULT_PROJECT_SORT, filterAndSortProjects, type ProjectSort } from "../lib/project-search.js";
@@ -36,9 +34,7 @@ import {
 
 const ALL_LOCATIONS = "all";
 const IS_WINDOWS = process.platform === "win32";
-const IS_MAC = process.platform === "darwin";
 const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
-const ALT_MODIFIER = IS_WINDOWS ? "alt" : "opt";
 
 type AudioBrowserProps = {
   scopeProject?: Pick<DiscoveredProject, "id" | "name" | "path" | "kind">;
@@ -71,6 +67,7 @@ async function openNewestProject(directory: string) {
 
 export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
   const isScoped = scopeProject !== undefined;
+  const { pop } = useNavigation();
   const { locations, isReady, loadError, isLoading: isLoadingLocations, reload } = useLocations();
   const {
     data: primaryResolution,
@@ -253,6 +250,14 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
           description={emptyDescription}
           actions={
             <ActionPanel>
+              {isScoped && (
+                <Action
+                  title="Go to Project"
+                  icon="fl-studio.png"
+                  shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
+                  onAction={pop}
+                />
+              )}
               {scopeProject?.kind === "folder" && (
                 <Action.Push
                   title="Open Directory"
@@ -321,53 +326,27 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                         <ActionPanel.Section>
                           <Action.Paste title={pasteTitle} icon={pasteIcon} content={{ file: file.path }} />
                           <Action.CopyToClipboard title="Copy to Clipboard" content={{ file: file.path }} />
-                          <Action
-                            title="Paste and Keep Window Open"
-                            icon={pasteIcon}
-                            shortcut={{ modifiers: [ALT_MODIFIER], key: "return" }}
-                            onAction={() =>
-                              runFileAction(
-                                () => Clipboard.paste({ file: file.path }),
-                                "Could not paste file",
-                                frontmostApp ? `Pasted to ${frontmostApp.name}` : "Pasted file",
-                              )
-                            }
-                          />
                         </ActionPanel.Section>
                         <ActionPanel.Section title="Preview & Project">
-                          {IS_MAC && <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />}
-                          {IS_WINDOWS && canPreview(file.extension, process.platform) && (
-                            <>
-                              <Action
-                                title="Play Preview"
-                                icon={Icon.Play}
-                                onAction={() =>
-                                  runFileAction(
-                                    () => playAudioPreview(file.path),
-                                    "Could not play preview",
-                                    `Playing ${file.name}`,
-                                  )
-                                }
-                              />
-                              <Action
-                                title="Stop Preview"
-                                icon={Icon.Stop}
-                                shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "." }}
-                                onAction={() =>
-                                  runFileAction(stopAudioPreview, "Could not stop preview", "Stopped preview")
-                                }
-                              />
-                            </>
-                          )}
-                          {projectFolder && !isScoped && (
-                            <Action.Push
+                          <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />
+                          {isScoped ? (
+                            <Action
                               title="Go to Project"
                               icon="fl-studio.png"
                               shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
-                              target={
-                                <ProjectBrowser initialSelectedProjectPath={projectFolder} initialShowingDetail />
-                              }
+                              onAction={pop}
                             />
+                          ) : (
+                            projectFolder && (
+                              <Action.Push
+                                title="Go to Project"
+                                icon="fl-studio.png"
+                                shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
+                                target={
+                                  <ProjectBrowser initialSelectedProjectPath={projectFolder} initialShowingDetail />
+                                }
+                              />
+                            )
                           )}
                           {projectFolder && (
                             <Action

@@ -4,15 +4,11 @@ import { readdir, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { useMemo, useState } from "react";
 import { SortSubmenu } from "./sort-submenu.js";
-import { canPreview } from "../lib/audio-player.js";
-import { playAudioPreview, stopAudioPreview } from "../lib/audio-preview-state.js";
 import { AUDIO_FILE_EXTENSIONS } from "../lib/project-scanner.js";
 import { compareBySort, DEFAULT_PROJECT_SORT, type ProjectSort } from "../lib/project-search.js";
 import { errorMessage, openProject } from "../utils.js";
 
 const IS_WINDOWS = process.platform === "win32";
-const IS_MAC = process.platform === "darwin";
-const SHORTCUT_MODIFIER = IS_WINDOWS ? "ctrl" : "cmd";
 
 type ContentEntry = {
   id: string;
@@ -129,7 +125,7 @@ export function ProjectContents({ directory, title }: { directory: string; title
                       runAction(() => Clipboard.copy({ file: entry.path }), "Could not copy file", "Copied file")
                     }
                   />
-                  {IS_MAC && <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />}
+                  <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />
                 </>
               ) : isAudio ? (
                 <>
@@ -141,28 +137,7 @@ export function ProjectContents({ directory, title }: { directory: string; title
                     }
                   />
                   <Action.Open title="Open in Default App" target={entry.path} />
-                  {IS_MAC && <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />}
-                  {IS_WINDOWS && canPreview(entry.extension, process.platform) && (
-                    <>
-                      <Action
-                        title="Play Preview"
-                        icon={Icon.Play}
-                        onAction={() =>
-                          runAction(
-                            () => playAudioPreview(entry.path),
-                            "Could not play preview",
-                            `Playing ${entry.name}`,
-                          )
-                        }
-                      />
-                      <Action
-                        title="Stop Preview"
-                        icon={Icon.Stop}
-                        shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "." }}
-                        onAction={() => runAction(stopAudioPreview, "Could not stop preview", "Stopped preview")}
-                      />
-                    </>
-                  )}
+                  <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />
                 </>
               ) : (
                 <>
@@ -174,7 +149,7 @@ export function ProjectContents({ directory, title }: { directory: string; title
                       runAction(() => Clipboard.copy({ file: entry.path }), "Could not copy file", "Copied file")
                     }
                   />
-                  {IS_MAC && <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />}
+                  <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />
                 </>
               )}
             </ActionPanel.Section>
