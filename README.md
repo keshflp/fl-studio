@@ -8,7 +8,7 @@ Find, open, and preview FL Studio projects and audio files on macOS and Windows.
 | --- | --- |
 | **Open Latest Project** | Opens the most recently modified `.flp` across your locations. |
 | **Search Projects** | Searches and filters projects by location, favorites, or tag with a dedicated **Pinned** section, opens project directories (`Cmd+Enter` / `Ctrl+Enter`) or project audio (`Cmd+G` / `Ctrl+G`), opens specific `.flp` versions, inspects `.flp` metadata, and organizes projects with pins, favorites, and custom tags. |
-| **Browse Audio** | Recursively searches audio files with Clipboard-History-style actions (`Enter` pastes to the active app, `Cmd+Enter` / `Ctrl+Enter` copies to clipboard), previews files with Raycast Quick Look (`Cmd+Y` / `Ctrl+Y`), opens in the default app, and jumps directly to the associated project (`Cmd+G` / `Ctrl+G`). |
+| **Browse Audio** | Recursively searches audio files with Clipboard-History-style actions (`Enter` pastes to the active app, `Cmd+Enter` / `Ctrl+Enter` copies to clipboard, `Opt+Enter` / `Alt+Enter` pastes and keeps Raycast open), previews files with Raycast Quick Look (`Cmd+Y` / `Ctrl+Y`), opens in the default app, and jumps directly to the associated project (`Cmd+G` / `Ctrl+G`). |
 
 ## Setup
 

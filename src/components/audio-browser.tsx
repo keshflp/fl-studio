@@ -1,6 +1,7 @@
 import {
   Action,
   ActionPanel,
+  Clipboard,
   getDefaultApplication,
   getFrontmostApplication,
   Icon,
@@ -326,6 +327,21 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                         <ActionPanel.Section>
                           <Action.Paste title={pasteTitle} icon={pasteIcon} content={{ file: file.path }} />
                           <Action.CopyToClipboard title="Copy to Clipboard" content={{ file: file.path }} />
+                          <Action
+                            title="Paste and Keep Window Open"
+                            icon={pasteIcon}
+                            shortcut={{
+                              macOS: { modifiers: ["opt"], key: "return" },
+                              Windows: { modifiers: ["alt"], key: "return" },
+                            }}
+                            onAction={() =>
+                              runFileAction(
+                                () => Clipboard.paste({ file: file.path }, { closeMainWindow: false }),
+                                "Could not paste file",
+                                frontmostApp ? `Pasted to ${frontmostApp.name}` : "Pasted file",
+                              )
+                            }
+                          />
                         </ActionPanel.Section>
                         <ActionPanel.Section title="Preview & Project">
                           <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />

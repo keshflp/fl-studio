@@ -57,9 +57,6 @@ test("parses stored records and normalizes tags when reading", () => {
   assert.deepEqual(parseProjectRecords(JSON.stringify([data]), "Stored records"), [
     { ...album, tags: ["first draft", "wip"], pinned: true, favorite: true },
   ]);
-  const legacy = { ...album };
-  delete legacy.favorite;
-  assert.deepEqual(parseProjectRecords(JSON.stringify([legacy]), "Stored records"), [{ ...album, favorite: false }]);
   assert.deepEqual(parseProjectRecords("[]", "Stored records"), []);
 });
 

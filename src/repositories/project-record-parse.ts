@@ -29,7 +29,7 @@ function isProjectRecord(value: unknown): value is ProjectRecord {
     Array.isArray(candidate.tags) &&
     candidate.tags.every((tag: unknown) => typeof tag === "string") &&
     typeof candidate.pinned === "boolean" &&
-    (candidate.favorite === undefined || typeof candidate.favorite === "boolean") &&
+    typeof candidate.favorite === "boolean" &&
     typeof candidate.updatedAt === "number" &&
     Number.isFinite(candidate.updatedAt)
   );
@@ -61,7 +61,7 @@ export function validateProjectRecords(value: unknown, subject: string): Project
     name,
     tags: normalizeTags(tags),
     pinned,
-    favorite: favorite ?? false,
+    favorite,
     updatedAt,
   }));
 }

@@ -224,7 +224,7 @@ function ProjectOrganizationActions({
       <ProjectTagsSubmenu project={project} knownTags={knownTags} onUpdate={onUpdate} />
       {selectedTag && (
         <Action
-          title={`Delete Tag "${selectedTag}"`}
+          title="Delete Tag"
           icon={Icon.Trash}
           style={Action.Style.Destructive}
           onAction={() => onDeleteTag(selectedTag)}
@@ -613,7 +613,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
             <ActionPanel>
               {selectedTag && (
                 <Action
-                  title={`Delete Tag "${selectedTag}"`}
+                  title="Delete Tag"
                   icon={Icon.Trash}
                   style={Action.Style.Destructive}
                   onAction={() => handleDeleteTag(selectedTag)}
