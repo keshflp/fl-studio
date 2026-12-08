@@ -138,7 +138,7 @@ function ProjectTagsSubmenu({
     <ActionPanel.Submenu
       title="Edit Tags"
       icon={Icon.Tag}
-      shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "t" }}
+      shortcut={Keyboard.Shortcut.Common.Edit}
       filtering={false}
       onSearchTextChange={setQuery}
       onOpen={() => setQuery("")}
@@ -401,6 +401,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     <Action.Push
       title="Manage Locations"
       icon={Icon.Folder}
+      shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "l" }}
       target={<ManageLocations onLocationsChanged={handleRefreshAll} />}
     />
   );
@@ -436,7 +437,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
               <Action.Push
                 title="Browse Project Audio"
                 icon={Icon.Music}
-                shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "a" }}
+                shortcut={{ modifiers: [SHORTCUT_MODIFIER], key: "g" }}
                 target={<AudioBrowser scopeProject={project} />}
               />
             )}

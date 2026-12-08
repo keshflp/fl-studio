@@ -192,6 +192,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
     <Action.Push
       title="Manage Locations"
       icon={Icon.Folder}
+      shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "l" }}
       target={<ManageLocations onLocationsChanged={handleRefreshAll} />}
     />
   );
@@ -333,25 +334,6 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                             }
                           />
                         </ActionPanel.Section>
-                        <ActionPanel.Section title="File">
-                          <Action.Open
-                            title={openDefaultTitle}
-                            icon={openDefaultIcon}
-                            target={file.path}
-                            shortcut={Keyboard.Shortcut.Common.Open}
-                          />
-                          <Action.OpenWith path={file.path} shortcut={Keyboard.Shortcut.Common.OpenWith} />
-                          <Action.ShowInFinder
-                            path={file.path}
-                            title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
-                            shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
-                          />
-                          <Action.CopyToClipboard
-                            title="Copy Path"
-                            content={file.path}
-                            shortcut={Keyboard.Shortcut.Common.CopyPath}
-                          />
-                        </ActionPanel.Section>
                         <ActionPanel.Section title="Preview & Project">
                           {IS_MAC && <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />}
                           {IS_WINDOWS && canPreview(file.extension, process.platform) && (
@@ -397,6 +379,25 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
                               }
                             />
                           )}
+                        </ActionPanel.Section>
+                        <ActionPanel.Section title="File">
+                          <Action.Open
+                            title={openDefaultTitle}
+                            icon={openDefaultIcon}
+                            target={file.path}
+                            shortcut={Keyboard.Shortcut.Common.Open}
+                          />
+                          <Action.OpenWith path={file.path} shortcut={Keyboard.Shortcut.Common.OpenWith} />
+                          <Action.ShowInFinder
+                            path={file.path}
+                            title={IS_WINDOWS ? "Show in Explorer" : "Show in Finder"}
+                            shortcut={{ modifiers: [SHORTCUT_MODIFIER, "shift"], key: "f" }}
+                          />
+                          <Action.CopyToClipboard
+                            title="Copy Path"
+                            content={file.path}
+                            shortcut={Keyboard.Shortcut.Common.CopyPath}
+                          />
                         </ActionPanel.Section>
                         <ActionPanel.Section title="View">
                           <Action
