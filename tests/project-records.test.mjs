@@ -8,7 +8,15 @@ import "./ts-resolve.mjs";
 const [
   { isEmptyRecord, normalizeTags },
   { parseProjectRecords },
-  { matchProjectRecords, projectRecordKey, relativeProjectPath, removeTagFromRecords, upsertProjectRecord },
+  {
+    matchProjectRecords,
+    moveProjectRecords,
+    projectRecordKey,
+    relativeProjectPath,
+    removeProjectRecordsForLocation,
+    removeTagFromRecords,
+    upsertProjectRecord,
+  },
   { scanLocationProjects },
   { filterAndSortProjects },
 ] = await Promise.all([
@@ -238,6 +246,45 @@ test("removes a deleted tag across all records while preserving pinned and favor
     { ...keptByOtherTag, tags: ["beat"], updatedAt: 99 },
     untouched,
   ]);
+});
+
+test("rebinds moved project records and prunes records for removed locations", () => {
+  const staleDestination = {
+    ...album,
+    id: anotherId,
+    locationId: "archive",
+    relativePath: "Album",
+    tags: ["stale"],
+    pinned: false,
+  };
+  const untouched = {
+    ...album,
+    id: "cc261064-5ea7-42ba-8a97-31a2f673dd24",
+    locationId: "other",
+    relativePath: "Keep",
+    name: "Keep",
+  };
+  const moved = moveProjectRecords(
+    [album, staleDestination, untouched],
+    [
+      {
+        fromLocationId: "library",
+        fromRelativePath: "2026/Album",
+        toLocationId: "archive",
+        toRelativePath: "Album",
+        projectName: "Album",
+      },
+    ],
+    500,
+    "darwin",
+  );
+  assert.deepEqual(moved, [
+    { ...album, locationId: "archive", relativePath: "Album", updatedAt: 500 },
+    untouched,
+  ]);
+
+  assert.deepEqual(removeProjectRecordsForLocation(moved, "archive"), [untouched]);
+  assert.deepEqual(removeProjectRecordsForLocation(moved, "missing"), moved);
 });
 
 function searchable(name, modifiedAt, fields = {}) {

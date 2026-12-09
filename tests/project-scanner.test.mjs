@@ -179,7 +179,7 @@ async function createFiles(directory, names) {
   }
 }
 
-test("discovers loose and nested projects to the depth limit, with sorted versions and direct audio only", async (t) => {
+test("discovers loose and nested projects to the depth limit, grouping custom subfolder FLPs under one project", async (t) => {
   const root = await temporaryDirectory(t);
   await createFiles(root, [
     "Loose.FLP",
@@ -191,10 +191,13 @@ test("discovers loose and nested projects to the depth limit, with sorted versio
     "Album/notes.txt",
     "Album/Stems/nested.wav",
     "Album/Stems/duplicate.flp",
+    "Album/Backup/autosave.flp",
+    "Album/Samples/ignored.flp",
     "Archive/2025/Deep/deep.flp",
     "Archive/2026/Too/Deep/deeper.flp",
   ]);
   await utimes(join(root, "Album/project.flp"), 1_700_000_000, 1_700_000_000);
+  await utimes(join(root, "Album/Stems/duplicate.flp"), 1_700_000_005, 1_700_000_005);
   await utimes(join(root, "Album/edit.FLP"), 1_700_000_010, 1_700_000_010);
 
   const primary = location("primary", root);
@@ -207,8 +210,12 @@ test("discovers loose and nested projects to the depth limit, with sorted versio
   assert.equal(album.locationId, primary.id);
   assert.equal(album.locationName, primary.name);
   assert.deepEqual(
-    album.files.map(({ name }) => name),
-    ["edit.FLP", "project.flp"],
+    album.files.map(({ name, relativeDir }) => [name, relativeDir]),
+    [
+      ["edit.FLP", undefined],
+      ["duplicate.flp", "Stems"],
+      ["project.flp", undefined],
+    ],
   );
   assert.equal(album.latestFile.path, join(root, "Album", "edit.FLP"));
   assert.equal(album.modifiedAt, 1_700_000_010_000);

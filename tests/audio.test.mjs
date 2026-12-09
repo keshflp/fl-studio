@@ -291,12 +291,13 @@ async function createFiles(root, names) {
   }
 }
 
-test("scans root through depth six, applies the right ignores, and finds the closest FLP folder", async (t) => {
+test("scans root through depth six, applies the right ignores, and groups nested project folders under the outer project", async (t) => {
   const root = await temporaryDirectory(t);
   await createFiles(root, [
     "loose.flp",
     "on-root.WAV",
     "Backup/backup.aac",
+    "Backups/backups.aac",
     "Templates/template.ogg",
     "Project bones/bones.mp3",
     "Recorded/recorded.wav",
@@ -328,12 +329,13 @@ test("scans root through depth six, applies the right ignores, and finds the clo
   assert.ok(rootAudio.modifiedAt > 0);
   assert.equal(rootAudio.projectName, basename(root));
   assert.equal(byName.get("vocals.mp3").projectFolder, join(root, "Nest"));
-  assert.equal(byName.get("version.mp3").projectName, "Version");
+  assert.equal(byName.get("version.mp3").projectFolder, join(root, "Nest"));
+  assert.equal(byName.get("version.mp3").projectName, "Nest");
 
   const saved = await scanLocationAudio(target);
   assert.deepEqual(
     saved.files.map(({ name }) => name).sort(),
-    ["at-depth.wma", "on-root.WAV", "recorded.wav", "slice.aiff", "version.mp3", "vocals.mp3"],
+    ["at-depth.wma", "backup.aac", "backups.aac", "bones.mp3", "on-root.WAV", "recorded.wav", "slice.aiff", "template.ogg", "version.mp3", "vocals.mp3"],
   );
   const shallow = await scanLocationAudio(target, { maxDepth: 0 });
   assert.deepEqual(
@@ -344,56 +346,75 @@ test("scans root through depth six, applies the right ignores, and finds the clo
   assert.equal(summary.audioCount, primary.files.length);
 });
 
-const mixedCaseHousekeepingFolders = ["BACKUP", "tEMPLATES", "PROJECT Bones"];
+const builtInProjectFolders = ["BACKUP", "Backups", "tEMPLATES", "PROJECT Bones", "Samples", "Audio", "Recorded", "Sliced audio"];
 
-test("skips FL Studio housekeeping folders in a primary location while keeping project audio subfolders", async (t) => {
+test("skips built-in FL Studio project subfolders, respects scanRenders, and keeps custom subfolders", async (t) => {
   const root = await temporaryDirectory(t);
   await createFiles(root, [
-    ...mixedCaseHousekeepingFolders.map((name) => `Collection/${name}/internal.wav`),
+    ...builtInProjectFolders.map((name) => `Collection/Session/${name}/internal.wav`),
     "Sliced audio/root-slice.wav",
     "Recorded/root-rec.wav",
     "Collection/Session/Beat.flp",
     "Collection/Session/MyTrack.mp3",
     "Collection/Session/Renders/mix.wav",
-    "Collection/Session/Samples/chop.wav",
+    "Collection/Session/Masters/final.wav",
   ]);
 
   const target = location("primary", root);
-  const [scan] = await scanAllLocationsAudio([target], target.id);
-  assert.deepEqual(scan.files.map(({ name }) => name).sort(), ["MyTrack.mp3", "chop.wav", "mix.wav"]);
-  const summary = await scanLocationSummary(root, { isPrimary: true, maxDepth: 3 });
-  assert.equal(summary.audioCount, scan.files.length);
+  const [withRenders] = await scanAllLocationsAudio([target], target.id, { scanRenders: true });
+  assert.deepEqual(withRenders.files.map(({ name }) => name).sort(), ["MyTrack.mp3", "final.wav", "mix.wav"]);
+  const summaryWithRenders = await scanLocationSummary(root, { isPrimary: true, maxDepth: 3, scanRenders: true });
+  assert.equal(summaryWithRenders.audioCount, withRenders.files.length);
+
+  const [withoutRenders] = await scanAllLocationsAudio([target], target.id, { scanRenders: false });
+  assert.deepEqual(withoutRenders.files.map(({ name }) => name).sort(), ["MyTrack.mp3", "final.wav"]);
+  const summaryWithoutRenders = await scanLocationSummary(root, { isPrimary: true, maxDepth: 3, scanRenders: false });
+  assert.equal(summaryWithoutRenders.audioCount, withoutRenders.files.length);
 });
 
-test("skips housekeeping folders under a discovered secondary project while keeping project audio folders and standalone audio", async (t) => {
+test("skips built-in asset folders inside secondary projects and scoped project scans while keeping standalone libraries intact", async (t) => {
   const root = await temporaryDirectory(t);
   const project = join(root, "Session");
   await createFiles(root, [
-    ...mixedCaseHousekeepingFolders.map((name) => `Session/${name}/internal.wav`),
+    ...builtInProjectFolders.map((name) => `Session/${name}/internal.wav`),
     "Session/Beat.FLP",
     "Session/MyTrack.mp3",
     "Session/Renders/mix.wav",
-    "Session/Audio/bounce.mp3",
+    "Session/Bounces/alt.mp3",
+    "Samples/StandaloneKick.wav",
     "Renders/Standalone.wav",
   ]);
 
-  const standalone = join(root, "Renders");
+  const standalone = join(root, "Samples");
   const standaloneScan = await scanLocationAudio(location("standalone", standalone));
-  assert.deepEqual(standaloneScan.files.map(({ name }) => name), ["Standalone.wav"]);
+  assert.deepEqual(standaloneScan.files.map(({ name }) => name), ["StandaloneKick.wav"]);
   assert.equal(standaloneScan.files[0].projectFolder, undefined);
 
-  const [scan] = await scanAllLocationsAudio([location("saved", root)], "primary");
+  const [scan] = await scanAllLocationsAudio([location("saved", root)], "primary", { scanRenders: true });
   assert.deepEqual(
     scan.files.map(({ name, projectFolder }) => [name, projectFolder]).sort(),
     [
       ["MyTrack.mp3", project],
       ["Standalone.wav", undefined],
-      ["bounce.mp3", project],
+      ["StandaloneKick.wav", undefined],
+      ["alt.mp3", project],
       ["mix.wav", project],
     ],
   );
-  const summary = await scanLocationSummary(root, { maxDepth: 3 });
+  const summary = await scanLocationSummary(root, { maxDepth: 3, scanRenders: true });
   assert.equal(summary.audioCount, scan.files.length);
+
+  const [scoped] = await scanAllLocationsAudio([location("scoped", project)], "primary", {
+    isProjectScope: true,
+    scanRenders: false,
+  });
+  assert.deepEqual(
+    scoped.files.map(({ name, projectFolder }) => [name, projectFolder]).sort(),
+    [
+      ["MyTrack.mp3", project],
+      ["alt.mp3", project],
+    ],
+  );
 });
 
 test("deduplicates primary and overlapping roots while reporting unavailable locations", async (t) => {
