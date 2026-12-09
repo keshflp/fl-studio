@@ -328,15 +328,30 @@ test("scans root through depth six, applies the right ignores, and groups nested
   assert.equal(rootAudio.size, 5);
   assert.ok(rootAudio.modifiedAt > 0);
   assert.equal(rootAudio.projectName, basename(root));
+  assert.equal(rootAudio.projectIsRoot, true);
   assert.equal(byName.get("vocals.mp3").projectFolder, join(root, "Nest"));
+  assert.equal(byName.get("vocals.mp3").projectIsRoot, undefined);
   assert.equal(byName.get("version.mp3").projectFolder, join(root, "Nest"));
   assert.equal(byName.get("version.mp3").projectName, "Nest");
 
+  // Directly registering a folder with its own FLP applies project exclusions and scanRenders.
   const saved = await scanLocationAudio(target);
   assert.deepEqual(
     saved.files.map(({ name }) => name).sort(),
-    ["at-depth.wma", "backup.aac", "backups.aac", "bones.mp3", "on-root.WAV", "recorded.wav", "slice.aiff", "template.ogg", "version.mp3", "vocals.mp3"],
+    ["at-depth.wma", "on-root.WAV", "version.mp3", "vocals.mp3"],
   );
+  const directProject = join(await temporaryDirectory(t), "DirectProject");
+  await createFiles(directProject, [
+    "Direct.flp",
+    "bounce.wav",
+    "Renders/mix.wav",
+    "Samples/kick.wav",
+    "Masters/final.wav",
+  ]);
+  const directWithRenders = await scanLocationAudio(location("direct", directProject), { scanRenders: true });
+  assert.deepEqual(directWithRenders.files.map(({ name }) => name).sort(), ["bounce.wav", "final.wav", "mix.wav"]);
+  const directWithoutRenders = await scanLocationAudio(location("direct", directProject), { scanRenders: false });
+  assert.deepEqual(directWithoutRenders.files.map(({ name }) => name).sort(), ["bounce.wav", "final.wav"]);
   const shallow = await scanLocationAudio(target, { maxDepth: 0 });
   assert.deepEqual(
     shallow.files.map(({ name }) => name),
