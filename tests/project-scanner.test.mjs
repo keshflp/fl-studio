@@ -113,6 +113,29 @@ test("parses the legacy tempo and ASCII or UTF-8 text without treating a single 
   assert.equal(parseFlpBuffer(flp(textEvent(199, "24.1.0"), textEvent(194, "abc"))).title, "abc");
 });
 
+test("parses FL Studio 2024+ projects containing 3-byte event 172 without losing stream sync", () => {
+  const shortDword172 = Buffer.from([172, 0x01, 0x01, 0x00]);
+  const data = flp(
+    textEvent(199, "26.1.5.5384"),
+    fixedEvent(159, 4, 5384),
+    fixedEvent(169, 4, 15),
+    fixedEvent(28, 1, 1),
+    shortDword172,
+    textEvent(192, "FL Studio 26.1.5.5384", "utf16le"),
+    fixedEvent(156, 4, 136_000),
+    textEvent(194, "Redmoon", "utf16le"),
+    textEvent(207, "kesh", "utf16le"),
+  );
+  assert.deepEqual(parseFlpBuffer(data), {
+    channelCount: 12,
+    ppq: 96,
+    flVersion: "26.1.5.5384",
+    bpm: 136,
+    title: "Redmoon",
+    artist: "kesh",
+  });
+});
+
 test("rejects bad chunk headers, physical truncation, and invalid event sizes", () => {
   const data = flp(fixedEvent(156, 4, 140_000));
   const badDataMagic = Buffer.from(data);
