@@ -74,6 +74,44 @@ test("reads RIFF and RIFX PCM metadata from headers and checks the declared file
   });
   assert.equal(parseAudioHeader(littleEndian.subarray(0, 43), littleEndian.length, "wav"), null);
   assert.equal(parseAudioHeader(bigEndian, bigEndian.length - 1, "wav"), null);
+
+  // IEEE float (format tag 3) and WAVE_FORMAT_EXTENSIBLE PCM (0xfffe + subformat 1) compute uncompressed duration.
+  const ieeeFmt = wavFormat(32);
+  ieeeFmt.writeUInt16LE(3, 8);
+  const ieeeWav = container("RIFF", "WAVE", [ieeeFmt, chunk("data", Buffer.alloc(352_800))]);
+  assert.deepEqual(parseAudioHeader(ieeeWav, ieeeWav.length, "wav"), {
+    format: "wav",
+    sampleRate: 44_100,
+    bitDepth: 32,
+    channels: 2,
+    durationSeconds: 1,
+  });
+
+  const extFmt = Buffer.alloc(40);
+  extFmt.writeUInt16LE(0xfffe, 0);
+  extFmt.writeUInt16LE(2, 2);
+  extFmt.writeUInt32LE(48_000, 4);
+  extFmt.writeUInt16LE(24, 14);
+  extFmt.writeUInt16LE(1, 24);
+  const extWav = container("RIFF", "WAVE", [chunk("fmt ", extFmt), chunk("data", Buffer.alloc(288_000))]);
+  assert.deepEqual(parseAudioHeader(extWav, extWav.length, "wav"), {
+    format: "wav",
+    sampleRate: 48_000,
+    bitDepth: 24,
+    channels: 2,
+    durationSeconds: 1,
+  });
+
+  // Compressed WAV (e.g. MS ADPCM format tag 2) omits durationSeconds rather than reporting a wrong uncompressed length.
+  const adpcmFmt = wavFormat(4);
+  adpcmFmt.writeUInt16LE(2, 8);
+  const adpcmWav = container("RIFF", "WAVE", [adpcmFmt, chunk("data", Buffer.alloc(44_100))]);
+  assert.deepEqual(parseAudioHeader(adpcmWav, adpcmWav.length, "wav"), {
+    format: "wav",
+    sampleRate: 44_100,
+    bitDepth: 4,
+    channels: 2,
+  });
 });
 
 test("seeks past a large odd-sized LIST chunk and reads RF64's data size from ds64", async (t) => {
@@ -293,7 +331,10 @@ test("scans root through depth six, applies the right ignores, and finds the clo
   assert.equal(byName.get("version.mp3").projectName, "Version");
 
   const saved = await scanLocationAudio(target);
-  assert.deepEqual(saved.files.map(({ name }) => name).sort(), expectedNames);
+  assert.deepEqual(
+    saved.files.map(({ name }) => name).sort(),
+    ["at-depth.wma", "on-root.WAV", "recorded.wav", "slice.aiff", "version.mp3", "vocals.mp3"],
+  );
   const shallow = await scanLocationAudio(target, { maxDepth: 0 });
   assert.deepEqual(
     shallow.files.map(({ name }) => name),
@@ -303,33 +344,36 @@ test("scans root through depth six, applies the right ignores, and finds the clo
   assert.equal(summary.audioCount, primary.files.length);
 });
 
-const mixedCaseSystemFolders = ["aUDio", "RENDERS", "sAMPLes", "rECORDED", "sliced AUDIO", "BACKUP", "tEMPLATES", "PROJECT Bones"];
+const mixedCaseHousekeepingFolders = ["BACKUP", "tEMPLATES", "PROJECT Bones"];
 
-test("skips FL Studio system folders throughout a primary location without a root FLP", async (t) => {
+test("skips FL Studio housekeeping folders in a primary location while keeping project audio subfolders", async (t) => {
   const root = await temporaryDirectory(t);
   await createFiles(root, [
-    ...mixedCaseSystemFolders.map((name) => `Collection/${name}/internal.wav`),
+    ...mixedCaseHousekeepingFolders.map((name) => `Collection/${name}/internal.wav`),
+    "Sliced audio/root-slice.wav",
+    "Recorded/root-rec.wav",
     "Collection/Session/Beat.flp",
     "Collection/Session/MyTrack.mp3",
-    "Collection/Session/MyTrack.wav",
+    "Collection/Session/Renders/mix.wav",
+    "Collection/Session/Samples/chop.wav",
   ]);
 
   const target = location("primary", root);
   const [scan] = await scanAllLocationsAudio([target], target.id);
-  assert.deepEqual(scan.files.map(({ name }) => name).sort(), ["MyTrack.mp3", "MyTrack.wav"]);
+  assert.deepEqual(scan.files.map(({ name }) => name).sort(), ["MyTrack.mp3", "chop.wav", "mix.wav"]);
   const summary = await scanLocationSummary(root, { isPrimary: true, maxDepth: 3 });
   assert.equal(summary.audioCount, scan.files.length);
 });
 
-test("skips system folders under a discovered secondary project and keeps standalone audio", async (t) => {
+test("skips housekeeping folders under a discovered secondary project while keeping project audio folders and standalone audio", async (t) => {
   const root = await temporaryDirectory(t);
   const project = join(root, "Session");
   await createFiles(root, [
-    ...mixedCaseSystemFolders.map((name) => `Session/${name}/internal.wav`),
-    "Session/Exports/Audio/internal.wav",
+    ...mixedCaseHousekeepingFolders.map((name) => `Session/${name}/internal.wav`),
     "Session/Beat.FLP",
     "Session/MyTrack.mp3",
-    "Session/MyTrack.wav",
+    "Session/Renders/mix.wav",
+    "Session/Audio/bounce.mp3",
     "Renders/Standalone.wav",
   ]);
 
@@ -341,7 +385,12 @@ test("skips system folders under a discovered secondary project and keeps standa
   const [scan] = await scanAllLocationsAudio([location("saved", root)], "primary");
   assert.deepEqual(
     scan.files.map(({ name, projectFolder }) => [name, projectFolder]).sort(),
-    [["MyTrack.mp3", project], ["MyTrack.wav", project], ["Standalone.wav", undefined]],
+    [
+      ["MyTrack.mp3", project],
+      ["Standalone.wav", undefined],
+      ["bounce.mp3", project],
+      ["mix.wav", project],
+    ],
   );
   const summary = await scanLocationSummary(root, { maxDepth: 3 });
   assert.equal(summary.audioCount, scan.files.length);

@@ -145,6 +145,13 @@ test("relinks a unique missing record to an unclaimed project in another locatio
   assert.deepEqual(matchProjectRecords([updated, claimed], scans, { platform: "darwin" }).relinked, []);
 });
 
+test("does not relink records belonging to a removed location", () => {
+  const moved = { path: "/archive/New/Album", name: "Album" };
+  const result = matchProjectRecords([album], [scan("archive", "/archive", [moved])], { platform: "darwin" });
+  assert.equal(result.byProjectId.size, 0);
+  assert.deepEqual(result.relinked, []);
+});
+
 test("does not relink if either side of a name match is ambiguous", () => {
   const duplicate = { ...album, id: anotherId, relativePath: "Old/ALBUM", name: "ALBUM" };
   const moved = { path: "/archive/New/Album", name: "Album" };
