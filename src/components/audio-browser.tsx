@@ -195,8 +195,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
       await revalidate();
       return;
     }
+    // Start reloading before changing the token so an immediate render cannot scan stale locations.
+    const reloading = Promise.all([reload(), revalidatePrimary()]);
     setRefreshToken((token) => token + 1);
-    await Promise.all([reload(), revalidatePrimary()]);
+    await reloading;
   };
 
   const refresh = (

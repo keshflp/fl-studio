@@ -452,8 +452,10 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
   }
 
   const handleRefreshAll = async () => {
+    // Start reloading before changing the token so an immediate render cannot scan stale locations.
+    const reloading = Promise.all([reload(), revalidatePrimary(), reloadRecords()]);
     setRefreshToken((token) => token + 1);
-    await Promise.all([reload(), revalidatePrimary(), reloadRecords()]);
+    await reloading;
   };
 
   async function handleMoveProject(project: ProjectView, destination: Location) {
