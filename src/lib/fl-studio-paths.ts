@@ -27,6 +27,7 @@ type ResolveOptions = {
 };
 
 const REG_QUERY_TIMEOUT_MS = 2_000;
+const WINDOWS_REGISTRY_QUERY_CONCURRENCY = 4;
 
 function pathModuleFor(platform: NodeJS.Platform) {
   return platform === "win32" ? win32 : posix;
@@ -209,27 +210,50 @@ async function defaultQueryWindowsRegistry(key: string, valueName?: string): Pro
   }
 }
 
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  mapFn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function worker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await mapFn(items[index]);
+    }
+  }
+
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
 async function detectWindowsConfigPaths(
   queryFn: (key: string, valueName?: string) => Promise<string | null>,
   env: NodeJS.ProcessEnv,
 ): Promise<string[]> {
-  const candidates: string[] = [];
   const rootOutput = await queryFn("HKCU\\Software\\Image-Line");
-  if (rootOutput) {
-    const versionKeys = parseWindowsFlStudioSubkeys(rootOutput);
-    for (const versionKey of versionKeys) {
-      const generalOutput = await queryFn(`HKCU\\Software\\Image-Line\\${versionKey}\\General`, "NewProjectFolder");
-      const folder = generalOutput ? parseWindowsRegQueryValue(generalOutput, "NewProjectFolder", env) : null;
-      if (folder) candidates.push(folder);
-    }
-  }
+  const versionKeys = rootOutput ? parseWindowsFlStudioSubkeys(rootOutput) : [];
 
-  const sharedOutput = await queryFn("HKCU\\Software\\Image-Line\\Shared\\Paths", "Shared data");
-  const sharedData = sharedOutput ? parseWindowsRegQueryValue(sharedOutput, "Shared data", env) : null;
-  if (sharedData) {
-    candidates.push(win32.join(sharedData, "FL Studio", "Projects"));
-  }
-  return uniquePaths(candidates, "win32");
+  const queries: Array<() => Promise<string | null>> = [
+    ...versionKeys.map((versionKey) => async () => {
+      const generalOutput = await queryFn(`HKCU\\Software\\Image-Line\\${versionKey}\\General`, "NewProjectFolder");
+      return generalOutput ? parseWindowsRegQueryValue(generalOutput, "NewProjectFolder", env) : null;
+    }),
+    async () => {
+      const sharedOutput = await queryFn("HKCU\\Software\\Image-Line\\Shared\\Paths", "Shared data");
+      const sharedData = sharedOutput ? parseWindowsRegQueryValue(sharedOutput, "Shared data", env) : null;
+      return sharedData ? win32.join(sharedData, "FL Studio", "Projects") : null;
+    },
+  ];
+
+  const candidates = await mapWithConcurrency(queries, WINDOWS_REGISTRY_QUERY_CONCURRENCY, (query) => query());
+  return uniquePaths(
+    candidates.filter((candidate): candidate is string => candidate !== null),
+    "win32",
+  );
 }
 
 export function defaultFlStudioProjectsPath(platform = process.platform, home = homedir()): string {

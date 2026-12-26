@@ -116,6 +116,17 @@ test("auto-detects custom FL Studio folder from macOS reg.xml before checking de
   assert.deepEqual(checked, ["/Missing/Folder", "/Volumes/External/Image-Line/FL Studio/Projects"]);
 });
 
+test("skips Windows registry queries when an explicit extension preference is set", async () => {
+  const result = await resolvePrimaryProjectsFolder({
+    preferencePath: "D:\\Custom\\Projects\\",
+    platform: "win32",
+    homeDir: "C:\\Users\\demo",
+    queryWindowsRegistryFn: async () => assert.fail("Should not query the Windows registry when preference is set"),
+    isDirectoryFn: async () => assert.fail("Should not probe disk when preference is set"),
+  });
+  assert.deepEqual(result, { status: "found", path: "D:\\Custom\\Projects", source: "preference" });
+});
+
 test("auto-detects custom FL Studio folder from Windows registry", async () => {
   const queries = new Map([
     ["HKCU\\Software\\Image-Line", "HKEY_CURRENT_USER\\Software\\Image-Line\\FL Studio 25\r\n"],
@@ -142,6 +153,47 @@ test("auto-detects custom FL Studio folder from Windows registry", async () => {
     source: "fl-studio-config",
   });
 });
+
+for (const [scenario, expected] of [
+  ["prefers the newest available version", ["D:\\26", "D:\\25"]],
+  ["falls back to Shared data", ["D:\\26", "D:\\25", "D:\\24", "D:\\22", "D:\\Shared\\FL Studio\\Projects"]],
+]) {
+  test(`bounds Windows registry reads and ${scenario} despite out-of-order replies`, async () => {
+    const checked = [];
+    let active = 0;
+    let peak = 0;
+    let rootRead = false;
+    const result = await resolvePrimaryProjectsFolder({
+      platform: "win32",
+      homeDir: "C:\\Users\\demo",
+      queryWindowsRegistryFn: async (key, value) => {
+        if (key === "HKCU\\Software\\Image-Line") {
+          await Promise.resolve();
+          rootRead = true;
+          return [22, 26, 25, 23, 24]
+            .map((v) => `HKEY_CURRENT_USER\\Software\\Image-Line\\FL Studio ${v}`)
+            .join("\r\n");
+        }
+        assert.ok(rootRead);
+        const version = /FL Studio (\d+)/.exec(key)?.[1];
+        peak = Math.max(peak, ++active);
+        // The newest version finishes after the other reads, regardless of machine speed.
+        if (version === "26") await new Promise((resolve) => setImmediate(resolve));
+        else await Promise.resolve();
+        active--;
+        return version === "23" ? null : `    ${value}    REG_SZ    D:\\${version ?? "Shared"}\r\n`;
+      },
+      isDirectoryFn: async (path) => {
+        checked.push(path);
+        return path === expected.at(-1);
+      },
+    });
+
+    assert.equal(peak, 4);
+    assert.deepEqual(checked, expected);
+    assert.deepEqual(result, { status: "found", path: expected.at(-1), source: "fl-studio-config" });
+  });
+}
 
 test("expands environment variables in Windows REG_EXPAND_SZ registry values", async () => {
   const queries = new Map([
