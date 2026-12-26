@@ -60,6 +60,57 @@ export type LocationProjectScan = {
 
 type ProjectFolder = Pick<DiscoveredProject, "name" | "path" | "files" | "latestFile" | "audioFiles">;
 
+const MAX_CONCURRENT_FS_OPERATIONS = 32;
+const TOP_LEVEL_WORKERS = 8;
+const FILE_STAT_WORKERS = 16;
+
+let activeFsOperations = 0;
+const fsOperationWaiters: (() => void)[] = [];
+
+// Permits wrap single filesystem operations only, so nested scans can never deadlock waiting on themselves.
+async function withFsPermit<T>(operation: () => Promise<T>): Promise<T> {
+  if (activeFsOperations >= MAX_CONCURRENT_FS_OPERATIONS) {
+    await new Promise<void>((resolve) => fsOperationWaiters.push(resolve));
+  } else {
+    activeFsOperations += 1;
+  }
+  try {
+    return await operation();
+  } finally {
+    const nextWaiter = fsOperationWaiters.shift();
+    if (nextWaiter) nextWaiter();
+    else activeFsOperations -= 1;
+  }
+}
+
+function readDirectory(path: string) {
+  return withFsPermit(() => readdir(path, { withFileTypes: true }));
+}
+
+// Fixed workers keep large folders from queuing one task per entry while preserving entry order.
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  let nextIndex = 0;
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      try {
+        results[index] = await run(items[index]);
+      } catch (error) {
+        // Stop claiming work if a file error invalidates this directory.
+        nextIndex = items.length;
+        throw error;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
+
 function isFlp(name: string) {
   return name.toLowerCase().endsWith(".flp");
 }
@@ -69,22 +120,19 @@ function isAudio(name: string) {
 }
 
 async function readFileEntries(directory: string, entries: Dirent[], matches: (name: string) => boolean) {
-  const files = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile() && matches(entry.name))
-      .map(async ({ name }) => {
-        const path = join(directory, name);
-        try {
-          const info = await stat(path);
-          return info.isFile() ? { name, path, modifiedAt: info.mtimeMs } : undefined;
-        } catch (error) {
-          if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
-            return undefined;
-          }
-          throw error;
-        }
-      }),
-  );
+  const matched = entries.filter((entry) => entry.isFile() && matches(entry.name));
+  const files = await mapWithConcurrency(matched, FILE_STAT_WORKERS, async ({ name }) => {
+    const path = join(directory, name);
+    try {
+      const info = await withFsPermit(() => stat(path));
+      return info.isFile() ? { name, path, modifiedAt: info.mtimeMs } : undefined;
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
+        return undefined;
+      }
+      throw error;
+    }
+  });
   return files.filter((file) => file !== undefined);
 }
 
@@ -112,7 +160,7 @@ async function collectNestedFlpFiles(
       const nextDir = join(directory, entry.name);
       const nextRelative = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
       try {
-        const children = await readdir(nextDir, { withFileTypes: true });
+        const children = await readDirectory(nextDir);
         const found = await readFileEntries(nextDir, children, isFlp);
         for (const file of found) {
           files.push({ ...file, relativeDir: nextRelative });
@@ -129,11 +177,11 @@ async function collectNestedFlpFiles(
 }
 
 export async function listFlpFiles(directory: string) {
-  return readFileEntries(directory, await readdir(directory, { withFileTypes: true }), isFlp);
+  return readFileEntries(directory, await readDirectory(directory), isFlp);
 }
 
 export async function listProjectFlpFiles(directory: string, maxSubDepth = DEFAULT_PROJECT_SCAN_DEPTH) {
-  const rootEntries = await readdir(directory, { withFileTypes: true });
+  const rootEntries = await readDirectory(directory);
   const [rootFiles, nested] = await Promise.all([
     readFileEntries(directory, rootEntries, isFlp),
     collectNestedFlpFiles(directory, rootEntries, maxSubDepth),
@@ -142,7 +190,7 @@ export async function listProjectFlpFiles(directory: string, maxSubDepth = DEFAU
 }
 
 export async function listAudioFiles(directory: string) {
-  return readFileEntries(directory, await readdir(directory, { withFileTypes: true }), isAudio);
+  return readFileEntries(directory, await readDirectory(directory), isAudio);
 }
 
 export async function discoverProjectFiles(
@@ -152,45 +200,47 @@ export async function discoverProjectFiles(
   includeRootAudio = false,
 ) {
   const ignored = new Set(ignoredFolders.map((name) => name.toLowerCase()));
-  const rootEntries = await readdir(directory, { withFileTypes: true });
-  const folders: ProjectFolder[] = [];
+  const rootEntries = await readDirectory(directory);
+
   let incomplete = false;
 
-  async function walk(parent: string, entries: Dirent[], depth: number) {
-    if (depth > maxDepth) return;
-    for (const entry of entries) {
-      if (!entry.isDirectory() || ignored.has(entry.name.toLowerCase())) continue;
-
-      const path = join(parent, entry.name);
-      try {
-        const children = await readdir(path, { withFileTypes: true });
-        const rootFiles = await readFileEntries(path, children, isFlp);
-        if (rootFiles.length > 0) {
-          const [nested, audioFiles] = await Promise.all([
-            collectNestedFlpFiles(path, children, maxDepth),
-            // Audio metadata is ancillary. A failed audio scan should still expose the project.
-            readFileEntries(path, children, isAudio).catch(() => []),
-          ]);
-          if (nested.incomplete) incomplete = true;
-          const files = sortFlpFiles([...rootFiles, ...nested.files]);
-          const [latestFile] = files;
-          folders.push({ name: entry.name, path, files, latestFile, audioFiles });
-        } else {
-          await walk(path, children, depth + 1);
+  async function walk(parent: string, entry: Dirent, depth: number, folders: ProjectFolder[]) {
+    const path = join(parent, entry.name);
+    try {
+      const children = await readDirectory(path);
+      const rootFiles = await readFileEntries(path, children, isFlp);
+      if (rootFiles.length > 0) {
+        const [nested, audioFiles] = await Promise.all([
+          collectNestedFlpFiles(path, children, maxDepth),
+          // Audio metadata is ancillary. A failed audio scan should still expose the project.
+          readFileEntries(path, children, isAudio).catch(() => []),
+        ]);
+        if (nested.incomplete) incomplete = true;
+        const files = sortFlpFiles([...rootFiles, ...nested.files]);
+        folders.push({ name: entry.name, path, files, latestFile: files[0], audioFiles });
+      } else if (depth + 1 <= maxDepth) {
+        for (const child of children) {
+          if (shouldVisit(child)) await walk(path, child, depth + 1, folders);
         }
-      } catch {
-        // A directory can become unavailable during traversal. Continue with its siblings.
-        incomplete = true;
       }
+    } catch {
+      // A directory can become unavailable during traversal. Continue with its siblings.
+      incomplete = true;
     }
   }
 
-  const [looseFiles, rootAudioFiles] = await Promise.all([
+  const shouldVisit = (entry: Dirent) => entry.isDirectory() && !ignored.has(entry.name.toLowerCase());
+  // Only split the first level. Serial descent bounds pending work even on wide, deep trees.
+  const [looseFiles, rootAudioFiles, subtrees] = await Promise.all([
     readFileEntries(directory, rootEntries, isFlp),
     includeRootAudio ? readFileEntries(directory, rootEntries, isAudio) : [],
-    walk(directory, rootEntries, 1),
+    mapWithConcurrency(maxDepth >= 1 ? rootEntries.filter(shouldVisit) : [], TOP_LEVEL_WORKERS, async (entry) => {
+      const folders: ProjectFolder[] = [];
+      await walk(directory, entry, 1, folders);
+      return folders;
+    }),
   ]);
-  return { looseFiles, rootAudioFiles, folders, incomplete };
+  return { looseFiles, rootAudioFiles, folders: subtrees.flat(), incomplete };
 }
 
 export async function scanLocationProjects(
