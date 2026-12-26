@@ -68,7 +68,14 @@ async function openNewestProject(directory: string, includeNested: boolean) {
   await openProject(latest.path);
 }
 
-function scanAudioWithPreferences(locations: Location[], primaryLocationId: string, isProjectScope: boolean) {
+function scanAudioWithPreferences(
+  locations: Location[],
+  primaryLocationId: string,
+  isProjectScope: boolean,
+  refreshToken: number,
+) {
+  // The token is only part of the promise args so unchanged locations rescan after a refresh.
+  void refreshToken;
   return scanAllLocationsAudio(locations, primaryLocationId, {
     scanRenders: shouldScanRenders(),
     isProjectScope,
@@ -90,6 +97,7 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
   const [isShowingDetail, setIsShowingDetail] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
 
   const primaryLocation = primaryResolution?.location;
   const audioLocations = useMemo<Location[]>(() => {
@@ -105,7 +113,9 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
     isLoading: isScanning,
     error,
     revalidate,
-  } = usePromise(scanAudioWithPreferences, [audioLocations, PRIMARY_LOCATION_ID, isScoped], { execute: canScan });
+  } = usePromise(scanAudioWithPreferences, [audioLocations, PRIMARY_LOCATION_ID, isScoped, refreshToken], {
+    execute: canScan,
+  });
   const scanData = useMemo(() => (canScan ? (data ?? []) : []), [canScan, data]);
 
   const formats = useMemo(
@@ -185,7 +195,10 @@ export function AudioBrowser({ scopeProject }: AudioBrowserProps = {}) {
       await revalidate();
       return;
     }
-    await Promise.all([reload(), revalidatePrimary(), canScan ? revalidate() : undefined]);
+    // Start reloading before changing the token so an immediate render cannot scan stale locations.
+    const reloading = Promise.all([reload(), revalidatePrimary()]);
+    setRefreshToken((token) => token + 1);
+    await reloading;
   };
 
   const refresh = (

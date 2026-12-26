@@ -117,6 +117,12 @@ function projectAccessories(project: ProjectView) {
 
 type UpdateValues = (current: ProjectRecordValues) => ProjectRecordValues;
 
+function scanProjectsWithRefreshToken(locations: Location[], primaryLocationId: string, refreshToken: number) {
+  // The token is only part of the promise args so unchanged locations rescan after a refresh.
+  void refreshToken;
+  return scanAllLocationsProjects(locations, primaryLocationId);
+}
+
 function ProjectTagsSubmenu({
   project,
   knownTags,
@@ -259,6 +265,7 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
   const [isShowingDetail, setIsShowingDetail] = useState(initialShowingDetail);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
   const checkedScan = useRef<LocationProjectScan[] | undefined>(undefined);
   const appliedInitialSelection = useRef(false);
 
@@ -270,7 +277,9 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
     isLoading: isScanning,
     error,
     revalidate,
-  } = usePromise(scanAllLocationsProjects, [searchLocations, PRIMARY_LOCATION_ID], { execute: canScan });
+  } = usePromise(scanProjectsWithRefreshToken, [searchLocations, PRIMARY_LOCATION_ID, refreshToken], {
+    execute: canScan,
+  });
   const scanData = useMemo(() => (canScan ? (data ?? []) : []), [canScan, data]);
 
   const recordMatch = useMemo(() => matchProjectRecords(records, scanData), [records, scanData]);
@@ -443,7 +452,10 @@ export function ProjectBrowser({ initialSelectedProjectPath, initialShowingDetai
   }
 
   const handleRefreshAll = async () => {
-    await Promise.all([reload(), revalidatePrimary(), canScan ? revalidate() : undefined, reloadRecords()]);
+    // Start reloading before changing the token so an immediate render cannot scan stale locations.
+    const reloading = Promise.all([reload(), revalidatePrimary(), reloadRecords()]);
+    setRefreshToken((token) => token + 1);
+    await reloading;
   };
 
   async function handleMoveProject(project: ProjectView, destination: Location) {
