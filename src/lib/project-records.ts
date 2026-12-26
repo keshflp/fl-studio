@@ -124,12 +124,12 @@ export type ProjectRecordMove = {
 };
 
 export function moveProjectRecords(
-  records: readonly ProjectRecord[],
+  records: ProjectRecord[],
   moves: readonly ProjectRecordMove[],
   now = Date.now(),
   platform = process.platform,
 ): ProjectRecord[] {
-  if (moves.length === 0 || records.length === 0) return [...records];
+  if (moves.length === 0 || records.length === 0) return records;
   const moveBySourceKey = new Map(
     moves.map((move) => [projectRecordKey(move.fromLocationId, move.fromRelativePath, platform), move]),
   );
@@ -158,7 +158,7 @@ export function moveProjectRecords(
     }
     next.push(record);
   }
-  return changed ? next : [...records];
+  return changed ? next : records;
 }
 
 export function removeProjectRecordsForLocation(

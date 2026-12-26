@@ -264,8 +264,10 @@ test("rebinds moved project records and prunes records for removed locations", (
     relativePath: "Keep",
     name: "Keep",
   };
+  const records = [album, staleDestination, untouched];
+  const original = structuredClone(records);
   const moved = moveProjectRecords(
-    [album, staleDestination, untouched],
+    records,
     [
       {
         fromLocationId: "library",
@@ -278,6 +280,8 @@ test("rebinds moved project records and prunes records for removed locations", (
     500,
     "darwin",
   );
+  assert.notEqual(moved, records);
+  assert.deepEqual(records, original);
   assert.deepEqual(moved, [
     { ...album, locationId: "archive", relativePath: "Album", updatedAt: 500 },
     untouched,
@@ -285,6 +289,30 @@ test("rebinds moved project records and prunes records for removed locations", (
 
   assert.deepEqual(removeProjectRecordsForLocation(moved, "archive"), [untouched]);
   assert.deepEqual(removeProjectRecordsForLocation(moved, "missing"), moved);
+});
+
+const untrackedMove = {
+  fromLocationId: "library",
+  fromRelativePath: "Untracked",
+  toLocationId: "archive",
+  toRelativePath: "Untracked",
+  projectName: "Untracked",
+};
+
+test("keeps the same array when a move changes no saved records", () => {
+  const records = [album];
+  const none = [];
+  assert.equal(moveProjectRecords(records, []), records);
+  assert.equal(moveProjectRecords(none, [untrackedMove]), none);
+  assert.equal(moveProjectRecords(records, [untrackedMove]), records);
+});
+
+test("an untracked source still clears a stale destination record", () => {
+  const stale = { ...album, id: anotherId, locationId: "archive", relativePath: "Untracked" };
+  const records = [stale, album];
+  const moved = moveProjectRecords(records, [untrackedMove]);
+  assert.notEqual(moved, records);
+  assert.deepEqual(moved, [album]);
 });
 
 function searchable(name, modifiedAt, fields = {}) {
