@@ -14,12 +14,12 @@ import {
   trash,
 } from "@raycast/api";
 import { showFailureToast, usePromise } from "@raycast/utils";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LocationForm } from "./location-form.js";
 import { useLocations } from "../hooks/use-locations.js";
 import type { PrimaryProjectsSource } from "../lib/fl-studio-paths.js";
 import { scanLocationSummary } from "../lib/fs-scan.js";
-import { pathsEqual, type PathHealth } from "../lib/paths.js";
+import { getPathHealth, pathsEqual, type PathHealth } from "../lib/paths.js";
 import { moveLocationProjects } from "../lib/project-mover.js";
 import { moveProjectRecords, removeProjectRecordsForLocation } from "../lib/project-records.js";
 import { DEFAULT_PROJECT_SCAN_DEPTH } from "../lib/project-scanner.js";
@@ -42,8 +42,17 @@ const SOURCE_LABELS = {
 
 const IS_WINDOWS = process.platform === "win32";
 
-function scanLocationSummaryForItem(directory: string, isPrimary: boolean, scanRenders: boolean) {
-  return scanLocationSummary(directory, { isPrimary, maxDepth: DEFAULT_PROJECT_SCAN_DEPTH, scanRenders });
+// Tag each scan with its selection and invalidation inputs so stale results never feed the UI or move count.
+function scanLocationSummaryForItem(
+  locationId: string,
+  directory: string,
+  isPrimary: boolean,
+  scanRenders: boolean,
+  refreshNonce: number,
+) {
+  return scanLocationSummary(directory, { isPrimary, maxDepth: DEFAULT_PROJECT_SCAN_DEPTH, scanRenders }).then(
+    (summary) => ({ locationId, directory, isPrimary, scanRenders, refreshNonce, summary }),
+  );
 }
 
 type ManageLocationsProps = {
@@ -54,8 +63,12 @@ type LocationListItemProps = {
   location: Location;
   allLocations: Location[];
   isPrimary: boolean;
+  isSelected: boolean;
   primarySource?: PrimaryProjectsSource;
-  refreshNonce: number;
+  summary?: Awaited<ReturnType<typeof scanLocationSummary>>;
+  isLoading: boolean;
+  error?: Error;
+  onRefresh: () => void;
   addLocation: ReturnType<typeof useLocations>["addLocation"];
   updateLocation: ReturnType<typeof useLocations>["updateLocation"];
   removeLocation: (id: string) => Promise<boolean>;
@@ -70,6 +83,42 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
     revalidate: revalidatePrimary,
   } = usePromise(resolvePrimaryLocation);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const primaryLocation = primaryResolution?.location;
+  const allLocations = primaryLocation ? [primaryLocation, ...locations] : locations;
+  const firstItemId = primaryLocation ? primaryLocation.id : "missing-primary";
+  const selectableIds = new Set(allLocations.map(({ id }) => id));
+  if (!primaryLocation) selectableIds.add("missing-primary");
+  const activeSelectedItemId =
+    selectedItemId !== null && selectableIds.has(selectedItemId) ? selectedItemId : firstItemId;
+  const selectedLocation = allLocations.find(({ id }) => id === activeSelectedItemId);
+  const selectedIsPrimary = selectedLocation !== undefined && selectedLocation === primaryLocation;
+  const scanRenders = shouldScanRenders();
+  const {
+    data: selectedScan,
+    isLoading: isScanningSelected,
+    error: selectedScanError,
+    revalidate: revalidateSelected,
+  } = usePromise(
+    scanLocationSummaryForItem,
+    [activeSelectedItemId, selectedLocation?.path ?? "", selectedIsPrimary, scanRenders, refreshNonce],
+    { execute: selectedLocation !== undefined },
+  );
+  const selectedSummary =
+    selectedLocation &&
+    !isScanningSelected &&
+    !selectedScanError &&
+    selectedScan &&
+    selectedScan.locationId === selectedLocation.id &&
+    selectedScan.directory === selectedLocation.path &&
+    selectedScan.isPrimary === selectedIsPrimary &&
+    selectedScan.scanRenders === scanRenders &&
+    selectedScan.refreshNonce === refreshNonce
+      ? selectedScan.summary
+      : undefined;
+  const isSelectedScanPending =
+    selectedLocation !== undefined &&
+    (isScanningSelected || (selectedScanError === undefined && selectedSummary === undefined));
 
   const handleAddLocation: typeof addLocation = async (values) => {
     await addLocation(values);
@@ -174,11 +223,14 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
     return <List navigationTitle="Manage Locations" searchBarPlaceholder="Search locations" isLoading />;
   }
 
-  const primaryLocation = primaryResolution?.location;
-  const allLocations = primaryLocation ? [primaryLocation, ...locations] : locations;
-
   return (
-    <List navigationTitle="Manage Locations" searchBarPlaceholder="Search locations" isShowingDetail>
+    <List
+      navigationTitle="Manage Locations"
+      searchBarPlaceholder="Search locations"
+      isShowingDetail
+      selectedItemId={activeSelectedItemId}
+      onSelectionChange={setSelectedItemId}
+    >
       {!primaryLocation && (
         <List.Item
           id="missing-primary"
@@ -217,14 +269,19 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
       )}
       {allLocations.map((location) => {
         const isPrimary = location === primaryLocation;
+        const isSelected = location.id === activeSelectedItemId;
         return (
           <LocationListItem
             key={`${location.id}:${location.path}`}
             location={location}
             allLocations={allLocations}
             isPrimary={isPrimary}
+            isSelected={isSelected}
             primarySource={isPrimary ? primaryResolution?.source : undefined}
-            refreshNonce={refreshNonce}
+            summary={isSelected ? selectedSummary : undefined}
+            isLoading={isSelected && isSelectedScanPending}
+            error={isSelected ? selectedScanError : undefined}
+            onRefresh={revalidateSelected}
             addLocation={handleAddLocation}
             updateLocation={handleUpdateLocation}
             removeLocation={handleRemoveLocation}
@@ -240,32 +297,31 @@ function LocationListItem({
   location,
   allLocations,
   isPrimary,
+  isSelected,
   primarySource,
-  refreshNonce,
+  summary,
+  isLoading,
+  error,
+  onRefresh,
   addLocation,
   updateLocation,
   removeLocation,
   onMoveProjects,
 }: LocationListItemProps) {
-  const scanRenders = shouldScanRenders();
-  const { data, isLoading, error, revalidate } = usePromise(scanLocationSummaryForItem, [
-    location.path,
-    isPrimary,
-    scanRenders,
-  ]);
-  useEffect(() => {
-    if (refreshNonce > 0) void revalidate();
-  }, [refreshNonce, revalidate]);
-  const summary = isLoading || error ? undefined : data;
+  // Unselected rows keep their warning accessory from a cheap stat/access check instead of a full scan.
+  const { data: pathHealth } = usePromise(getPathHealth, [location.path], { execute: !isSelected });
   const moveTargets = allLocations.filter(
     (candidate) => candidate.id !== location.id && !pathsEqual(candidate.path, location.path),
   );
   const movableProjectCount = summary?.projectCount ?? 0;
-  const health = summary?.health;
-  const unavailableReason =
-    isLoading || health?.status === "available"
+  const health = isSelected ? summary?.health : pathHealth;
+  const unavailableReason = isSelected
+    ? isLoading || health?.status === "available"
       ? undefined
-      : (health?.message ?? error?.message ?? "Could not scan this folder.");
+      : (health?.message ?? error?.message ?? "Could not scan this folder.")
+    : pathHealth && pathHealth.status !== "available"
+      ? pathHealth.message
+      : undefined;
   const status = isLoading ? "Scanning..." : health ? STATUS_LABELS[health.status] : "Inaccessible";
   const projectCount = isLoading ? "Scanning..." : (summary?.projectCount?.toString() ?? "Unavailable");
   const audioCount = isLoading
@@ -363,7 +419,7 @@ function LocationListItem({
               title="Refresh Counts"
               icon={Icon.ArrowClockwise}
               shortcut={Keyboard.Shortcut.Common.Refresh}
-              onAction={revalidate}
+              onAction={onRefresh}
             />
             {!isPrimary && (
               <Action
