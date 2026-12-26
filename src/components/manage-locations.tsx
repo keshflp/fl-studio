@@ -83,15 +83,14 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
     revalidate: revalidatePrimary,
   } = usePromise(resolvePrimaryLocation);
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  // Raycast sends null when filtering hides every row. Only the initial selection is undefined.
+  const [selectedItemId, setSelectedItemId] = useState<string | null>();
   const primaryLocation = primaryResolution?.location;
   const allLocations = primaryLocation ? [primaryLocation, ...locations] : locations;
   const firstItemId = primaryLocation ? primaryLocation.id : "missing-primary";
-  const selectableIds = new Set(allLocations.map(({ id }) => id));
-  if (!primaryLocation) selectableIds.add("missing-primary");
-  const activeSelectedItemId =
-    selectedItemId !== null && selectableIds.has(selectedItemId) ? selectedItemId : firstItemId;
-  const selectedLocation = allLocations.find(({ id }) => id === activeSelectedItemId);
+  const selectedLocation =
+    selectedItemId === null ? undefined : (allLocations.find(({ id }) => id === selectedItemId) ?? primaryLocation);
+  const activeSelectedItemId = selectedItemId === null ? undefined : (selectedLocation?.id ?? firstItemId);
   const selectedIsPrimary = selectedLocation !== undefined && selectedLocation === primaryLocation;
   const scanRenders = shouldScanRenders();
   const {
@@ -101,8 +100,8 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
     revalidate: revalidateSelected,
   } = usePromise(
     scanLocationSummaryForItem,
-    [activeSelectedItemId, selectedLocation?.path ?? "", selectedIsPrimary, scanRenders, refreshNonce],
-    { execute: selectedLocation !== undefined },
+    [activeSelectedItemId ?? "", selectedLocation?.path ?? "", selectedIsPrimary, scanRenders, refreshNonce],
+    { execute: isReady && !isResolvingPrimary && selectedLocation !== undefined },
   );
   const selectedSummary =
     selectedLocation &&
