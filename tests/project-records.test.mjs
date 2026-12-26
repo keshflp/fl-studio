@@ -84,7 +84,10 @@ test("rejects invalid JSON, wrong field types, unsafe paths, and duplicate IDs",
     { favorite: "yes" },
     { updatedAt: "yesterday" },
   ]) {
-    assert.throws(() => parse(JSON.stringify([{ ...album, ...data }])), /Stored records.*unexpected shape.*left unchanged/);
+    assert.throws(
+      () => parse(JSON.stringify([{ ...album, ...data }])),
+      /Stored records.*unexpected shape.*left unchanged/,
+    );
   }
   assert.throws(() => parse(JSON.stringify([album, { ...album, id: album.id.toUpperCase() }])), /duplicate identities/);
 });
@@ -114,7 +117,10 @@ test("matches record keys using each platform's case and normalization rules", (
   const macProject = { ...project, path: "/library/2026/CAFE\u0301" };
   const macScan = scan("library", "/library", [macProject]);
   assert.equal(projectRecordKey("library", "2026/CAFE\u0301", "darwin"), "library\0" + "2026/café");
-  assert.equal(matchProjectRecords([record], [macScan], { platform: "darwin" }).byProjectId.get(macProject.path), record);
+  assert.equal(
+    matchProjectRecords([record], [macScan], { platform: "darwin" }).byProjectId.get(macProject.path),
+    record,
+  );
 });
 
 test("keeps loose project metadata attached when the location root moves", async (t) => {
@@ -219,7 +225,10 @@ test("upserts normalized records with stable IDs and deletes empty records", () 
   assert.deepEqual(upsertProjectRecord([album], project, root, empty), [album]);
 
   const updatedAfterMove = upsertProjectRecord([album], project, root, { ...empty, pinned: true }, album, 22);
-  assert.deepEqual(updatedAfterMove.map(({ id, relativePath }) => [id, relativePath]), [[album.id, "Loose.flp"]]);
+  assert.deepEqual(
+    updatedAfterMove.map(({ id, relativePath }) => [id, relativePath]),
+    [[album.id, "Loose.flp"]],
+  );
 });
 
 test("removes a deleted tag across all records while preserving pinned and favorited records", () => {
@@ -264,8 +273,9 @@ test("rebinds moved project records and prunes records for removed locations", (
     relativePath: "Keep",
     name: "Keep",
   };
+  const records = [album, staleDestination, untouched];
   const moved = moveProjectRecords(
-    [album, staleDestination, untouched],
+    records,
     [
       {
         fromLocationId: "library",
@@ -278,13 +288,77 @@ test("rebinds moved project records and prunes records for removed locations", (
     500,
     "darwin",
   );
-  assert.deepEqual(moved, [
-    { ...album, locationId: "archive", relativePath: "Album", updatedAt: 500 },
-    untouched,
-  ]);
+  assert.notEqual(moved, records);
+  assert.deepEqual(moved, [{ ...album, locationId: "archive", relativePath: "Album", updatedAt: 500 }, untouched]);
+  assert.deepEqual(records, [album, staleDestination, untouched]);
 
   assert.deepEqual(removeProjectRecordsForLocation(moved, "archive"), [untouched]);
   assert.deepEqual(removeProjectRecordsForLocation(moved, "missing"), moved);
+});
+
+test("returns the same records array when moves leave saved records unchanged", () => {
+  const records = [album];
+  const moves = [
+    {
+      fromLocationId: "library",
+      fromRelativePath: "Untracked",
+      toLocationId: "archive",
+      toRelativePath: "Untracked",
+      projectName: "Untracked",
+    },
+    {
+      fromLocationId: "library",
+      fromRelativePath: "Other",
+      toLocationId: "archive",
+      toRelativePath: "Other",
+      projectName: "Other",
+    },
+  ];
+
+  assert.equal(moveProjectRecords(records, []), records);
+  assert.equal(moveProjectRecords(records, moves, 500, "darwin"), records);
+  assert.deepEqual(records, [album]);
+
+  const emptyRecords = [];
+  assert.equal(moveProjectRecords(emptyRecords, moves, 500, "darwin"), emptyRecords);
+  assert.equal(moveProjectRecords(emptyRecords, [], 500, "darwin"), emptyRecords);
+});
+
+test("removes a stale destination record even when the moved source project is untracked", () => {
+  const staleDestination = {
+    ...album,
+    id: anotherId,
+    locationId: "archive",
+    relativePath: "Untracked",
+    name: "Untracked",
+    tags: ["stale"],
+  };
+  const untouched = {
+    ...album,
+    id: "cc261064-5ea7-42ba-8a97-31a2f673dd24",
+    locationId: "other",
+    relativePath: "Keep",
+    name: "Keep",
+  };
+  const records = [staleDestination, untouched];
+  const moved = moveProjectRecords(
+    records,
+    [
+      {
+        fromLocationId: "library",
+        fromRelativePath: "Untracked",
+        toLocationId: "archive",
+        toRelativePath: "Untracked",
+        projectName: "Untracked",
+      },
+    ],
+    500,
+    "darwin",
+  );
+
+  assert.notEqual(moved, records);
+  assert.deepEqual(moved, [untouched]);
+  assert.deepEqual(records, [staleDestination, untouched]);
 });
 
 function searchable(name, modifiedAt, fields = {}) {

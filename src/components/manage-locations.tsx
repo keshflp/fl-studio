@@ -127,7 +127,7 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
           records,
           outcome.moved.map(({ result }) => result.recordMove),
         );
-        await saveProjectRecords(updated);
+        if (updated !== records) await saveProjectRecords(updated);
       } catch (error) {
         recordUpdateFailed = true;
         await showFailureToast(error, { title: "Moved projects, but could not update saved details" });
