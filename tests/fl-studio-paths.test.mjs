@@ -154,139 +154,46 @@ test("auto-detects custom FL Studio folder from Windows registry", async () => {
   });
 });
 
-test("preserves newest-first Windows candidate order when registry queries resolve out of order", async () => {
-  const rootKey = "HKCU\\Software\\Image-Line";
-  const outputs = new Map([
-    [
-      rootKey,
-      [
-        "HKEY_CURRENT_USER\\Software\\Image-Line\\FL Studio 24",
-        "HKEY_CURRENT_USER\\Software\\Image-Line\\Shared",
-        "HKEY_CURRENT_USER\\Software\\Image-Line\\FL Studio 26",
-        "HKEY_CURRENT_USER\\Software\\Image-Line\\FL Studio 25",
-      ].join("\r\n"),
-    ],
-    [
-      "HKCU\\Software\\Image-Line\\FL Studio 26\\General::NewProjectFolder",
-      "    NewProjectFolder    REG_SZ    D:\\FL 26\\\r\n",
-    ],
-    [
-      "HKCU\\Software\\Image-Line\\FL Studio 25\\General::NewProjectFolder",
-      "    NewProjectFolder    REG_SZ    D:\\FL 25\\\r\n",
-    ],
-    [
-      "HKCU\\Software\\Image-Line\\FL Studio 24\\General::NewProjectFolder",
-      "    NewProjectFolder    REG_SZ    D:\\FL 24\\\r\n",
-    ],
-    [
-      "HKCU\\Software\\Image-Line\\Shared\\Paths::Shared data",
-      "    Shared data    REG_SZ    D:\\Shared\\\r\n",
-    ],
-  ]);
-  const delays = new Map([
-    [rootKey, 1],
-    ["HKCU\\Software\\Image-Line\\FL Studio 26\\General::NewProjectFolder", 30],
-    ["HKCU\\Software\\Image-Line\\FL Studio 25\\General::NewProjectFolder", 5],
-    ["HKCU\\Software\\Image-Line\\FL Studio 24\\General::NewProjectFolder", 15],
-    ["HKCU\\Software\\Image-Line\\Shared\\Paths::Shared data", 1],
-  ]);
+for (const [scenario, expected] of [
+  ["prefers the newest available version", ["D:\\26", "D:\\25"]],
+  ["falls back to Shared data", ["D:\\26", "D:\\25", "D:\\24", "D:\\22", "D:\\Shared\\FL Studio\\Projects"]],
+]) {
+  test(`bounds Windows registry reads and ${scenario} despite out-of-order replies`, async () => {
+    const checked = [];
+    let active = 0;
+    let peak = 0;
+    let rootRead = false;
+    const result = await resolvePrimaryProjectsFolder({
+      platform: "win32",
+      homeDir: "C:\\Users\\demo",
+      queryWindowsRegistryFn: async (key, value) => {
+        if (key === "HKCU\\Software\\Image-Line") {
+          await Promise.resolve();
+          rootRead = true;
+          return [22, 26, 25, 23, 24]
+            .map((v) => `HKEY_CURRENT_USER\\Software\\Image-Line\\FL Studio ${v}`)
+            .join("\r\n");
+        }
+        assert.ok(rootRead);
+        const version = /FL Studio (\d+)/.exec(key)?.[1];
+        peak = Math.max(peak, ++active);
+        // The newest version finishes after the other reads, regardless of machine speed.
+        if (version === "26") await new Promise((resolve) => setImmediate(resolve));
+        else await Promise.resolve();
+        active--;
+        return version === "23" ? null : `    ${value}    REG_SZ    D:\\${version ?? "Shared"}\r\n`;
+      },
+      isDirectoryFn: async (path) => {
+        checked.push(path);
+        return path === expected.at(-1);
+      },
+    });
 
-  const queryOrder = [];
-  const checked = [];
-  let active = 0;
-  let maxActive = 0;
-  let rootFinished = false;
-  let queryStartedBeforeRootFinished = false;
-
-  const result = await resolvePrimaryProjectsFolder({
-    platform: "win32",
-    homeDir: "C:\\Users\\demo",
-    queryWindowsRegistryFn: async (key, valueName) => {
-      const queryId = valueName ? `${key}::${valueName}` : key;
-      if (!rootFinished && queryId !== rootKey) queryStartedBeforeRootFinished = true;
-      queryOrder.push(queryId);
-      active++;
-      maxActive = Math.max(maxActive, active);
-      await new Promise((resolve) => setTimeout(resolve, delays.get(queryId)));
-      active--;
-      if (queryId === rootKey) rootFinished = true;
-      return outputs.get(queryId) ?? null;
-    },
-    isDirectoryFn: async (candidate) => {
-      checked.push(candidate);
-      return candidate === "D:\\FL 25";
-    },
+    assert.equal(peak, 4);
+    assert.deepEqual(checked, expected);
+    assert.deepEqual(result, { status: "found", path: expected.at(-1), source: "fl-studio-config" });
   });
-
-  assert.equal(queryStartedBeforeRootFinished, false);
-  assert.equal(queryOrder[0], rootKey);
-  assert.equal(maxActive, 4);
-  assert.deepEqual(result, { status: "found", path: "D:\\FL 25", source: "fl-studio-config" });
-  assert.deepEqual(checked, ["D:\\FL 26", "D:\\FL 25"]);
-});
-
-test("bounds Windows registry read concurrency and keeps Shared data fallback", async () => {
-  const rootKey = "HKCU\\Software\\Image-Line";
-  const versionKeys = ["FL Studio 21", "FL Studio 26", "FL Studio 23", "FL Studio 24", "FL Studio 22", "FL Studio 25"];
-  const queryIdForVersion = (version) =>
-    `HKCU\\Software\\Image-Line\\${version}\\General::NewProjectFolder`;
-  const sharedQueryId = "HKCU\\Software\\Image-Line\\Shared\\Paths::Shared data";
-  const outputs = new Map([
-    [rootKey, versionKeys.map((version) => `HKEY_CURRENT_USER\\Software\\Image-Line\\${version}`).join("\r\n")],
-    ...versionKeys.map((version) => [
-      queryIdForVersion(version),
-      `    NewProjectFolder    REG_SZ    D:\\${version}\\\r\n`,
-    ]),
-    [sharedQueryId, "    Shared data    REG_SZ    D:\\SharedData\\\r\n"],
-  ]);
-  const delays = new Map([
-    [rootKey, 1],
-    [queryIdForVersion("FL Studio 26"), 30],
-    [queryIdForVersion("FL Studio 25"), 5],
-    [queryIdForVersion("FL Studio 24"), 15],
-    [queryIdForVersion("FL Studio 23"), 25],
-    [queryIdForVersion("FL Studio 22"), 10],
-    [queryIdForVersion("FL Studio 21"), 20],
-    [sharedQueryId, 2],
-  ]);
-
-  const checked = [];
-  let active = 0;
-  let maxActive = 0;
-
-  const result = await resolvePrimaryProjectsFolder({
-    platform: "win32",
-    homeDir: "C:\\Users\\demo",
-    queryWindowsRegistryFn: async (key, valueName) => {
-      const queryId = valueName ? `${key}::${valueName}` : key;
-      active++;
-      maxActive = Math.max(maxActive, active);
-      await new Promise((resolve) => setTimeout(resolve, delays.get(queryId)));
-      active--;
-      if (queryId === queryIdForVersion("FL Studio 23")) return null;
-      return outputs.get(queryId) ?? null;
-    },
-    isDirectoryFn: async (candidate) => {
-      checked.push(candidate);
-      return candidate === "D:\\SharedData\\FL Studio\\Projects";
-    },
-  });
-
-  assert.equal(maxActive, 4);
-  assert.deepEqual(result, {
-    status: "found",
-    path: "D:\\SharedData\\FL Studio\\Projects",
-    source: "fl-studio-config",
-  });
-  assert.deepEqual(checked, [
-    "D:\\FL Studio 26",
-    "D:\\FL Studio 25",
-    "D:\\FL Studio 24",
-    "D:\\FL Studio 22",
-    "D:\\FL Studio 21",
-    "D:\\SharedData\\FL Studio\\Projects",
-  ]);
-});
+}
 
 test("expands environment variables in Windows REG_EXPAND_SZ registry values", async () => {
   const queries = new Map([
