@@ -78,6 +78,13 @@ function scoreTag(token: string, tags: string[]): number {
   return tags.some((tag) => tag.startsWith(token)) ? 800 : 0;
 }
 
+const NAME_BASE = new Intl.Collator("en", { sensitivity: "base" });
+const NAME_TIE = new Intl.Collator("en");
+
+function compareNamesAsc(a: string, b: string): number {
+  return NAME_BASE.compare(a, b) || NAME_TIE.compare(a, b);
+}
+
 export function compareBySort<T extends { name: string; modifiedAt: number; pinned?: boolean }>(
   a: T,
   b: T,
@@ -85,14 +92,14 @@ export function compareBySort<T extends { name: string; modifiedAt: number; pinn
 ): number {
   const byPinned = Number(b.pinned === true) - Number(a.pinned === true);
   if (byPinned) return byPinned;
-  const byNameAsc = a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en");
   const byDateDesc = b.modifiedAt - a.modifiedAt;
   if (sort.field === "name") {
+    const byNameAsc = compareNamesAsc(a.name, b.name);
     const byName = sort.direction === "desc" ? -byNameAsc : byNameAsc;
     return byName || byDateDesc;
   }
   const byDate = sort.direction === "asc" ? -byDateDesc : byDateDesc;
-  return byDate || byNameAsc;
+  return byDate || compareNamesAsc(a.name, b.name);
 }
 
 export function filterAndSortProjects<T extends SearchableProject & { modifiedAt: number }>(
