@@ -50,6 +50,21 @@ type ManageLocationsProps = {
   onLocationsChanged?: () => Promise<void> | void;
 };
 
+function refreshAfterSave(onLocationsChanged: ManageLocationsProps["onLocationsChanged"]) {
+  if (!onLocationsChanged) return;
+  const reportFailure = (error: unknown) => {
+    void showFailureToast(error, { title: "Location saved, but could not refresh" }).catch(() => undefined);
+  };
+  let refresh: Promise<void> | void;
+  try {
+    refresh = onLocationsChanged();
+  } catch (error) {
+    reportFailure(error);
+    return;
+  }
+  void Promise.resolve(refresh).catch(reportFailure);
+}
+
 type LocationListItemProps = {
   location: Location;
   allLocations: Location[];
@@ -73,12 +88,12 @@ export function ManageLocations({ onLocationsChanged }: ManageLocationsProps) {
 
   const handleAddLocation: typeof addLocation = async (values) => {
     await addLocation(values);
-    await onLocationsChanged?.();
+    refreshAfterSave(onLocationsChanged);
   };
 
   const handleUpdateLocation: typeof updateLocation = async (id, values) => {
     await updateLocation(id, values);
-    await onLocationsChanged?.();
+    refreshAfterSave(onLocationsChanged);
   };
 
   const handleRemoveLocation = async (id: string): Promise<boolean> => {
